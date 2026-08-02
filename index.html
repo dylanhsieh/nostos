@@ -69,7 +69,20 @@
   .stat b.up { color: #7fc98a } .stat b.dn { color: #c9737f }
   .flav { padding: 10px 18px 13px; font-size: 11.5px; color: #6e7887; font-style: italic;
           border-top: 1px solid #1c232d }
-  .keys { padding: 9px 18px 12px; display: flex; gap: 16px; font-size: 11px; color: #59636f }
+  /* These are BUTTONS, not a legend.
+
+     They used to be a row of keycap hints, which is fine on a keyboard and a dead end on a
+     phone: the card is modal and freezes the sim, so a player who could not press F or Escape
+     was simply stuck looking at it. A modal has to be answerable with whatever the player is
+     holding. */
+  .keys { padding: 11px 18px 14px; display: flex; gap: 12px }
+  .cbtn { flex: 1; font: inherit; font-size: 12px; letter-spacing: .1em; padding: 11px 8px;
+          min-height: 46px; color: #cfd6e0; background: #141a24; border: 1px solid #2f3947;
+          cursor: pointer; -webkit-tap-highlight-color: transparent }
+  .cbtn.take { color: #e6dcc4; border-color: #c9a35f88; background: #1b2130 }
+  .cbtn:hover, .cbtn:active { background: #232c3b; border-color: #c9a35f }
+  .cbtn kbd { padding: 0 4px; font-size: 9.5px; opacity: .65 }
+  @media (pointer: coarse) { .cbtn kbd { display: none } .cbtn { font-size: 14px; min-height: 56px } }
   kbd { background: #171d26; border: 1px solid #2a323f; padding: 1px 6px; font: inherit;
         font-size: 10.5px; color: #9aa6b4 }
 
@@ -212,8 +225,10 @@
     <div class="col"><div class="lbl">Equipped</div><div id="cold"></div></div>
   </div>
   <p class="flav" id="cf"></p>
-  <div class="keys"><span><kbd>F</kbd> / <kbd>&#9651;</kbd> take it</span>
-    <span><kbd>Esc</kbd> / <kbd>&#9711;</kbd> leave it</span></div>
+  <div class="keys">
+    <button id="cTake" class="cbtn take"><kbd>F</kbd> <kbd>&#9651;</kbd> &nbsp;TAKE IT</button>
+    <button id="cLeave" class="cbtn"><kbd>Esc</kbd> <kbd>&#9711;</kbd> &nbsp;LEAVE IT</button>
+  </div>
 </div>
 
 <div id="rotate"><p>TURN THE PHONE SIDEWAYS</p></div>
@@ -1260,11 +1275,33 @@ const TOUCH = {
 ;(() => {
   const stick = document.getElementById('stick'), knob = stick.querySelector('i')
   const R = () => stick.getBoundingClientRect()
-  const btn = (id, down, up) => {
+  const btn = (id, down, up, aims = false) => {
     const el = document.getElementById(id)
-    el.addEventListener('touchstart', e => { e.preventDefault(); el.classList.add('on'); down() }, { passive: false })
-    el.addEventListener('touchend', e => { e.preventDefault(); el.classList.remove('on'); up?.() }, { passive: false })
-    el.addEventListener('touchcancel', () => { el.classList.remove('on'); up?.() })
+    let held = null, px = 0, py = 0
+    el.addEventListener('touchstart', e => {
+      e.preventDefault(); el.classList.add('on')
+      if (aims) { const t = e.changedTouches[0]; held = t.identifier; px = t.clientX; py = t.clientY }
+      down()
+    }, { passive: false })
+    /* AIM WHILE DRAWING.
+
+       The draw button and the look area are both under the right thumb, so holding DRAW meant
+       you could not aim — you had to choose between pulling the string and pointing it, which is
+       not a choice a bow should ever force. Sliding the same thumb that holds DRAW now steers
+       the view: press, drag to aim, lift to loose. One thumb, one motion, exactly as it reads on
+       a trigger. */
+    if (aims) el.addEventListener('touchmove', e => {
+      e.preventDefault()
+      for (const t of e.changedTouches) {
+        if (t.identifier !== held) continue
+        TOUCH.dx += t.clientX - px
+        TOUCH.dy += t.clientY - py
+        px = t.clientX; py = t.clientY
+      }
+    }, { passive: false })
+    const off = e => { e?.preventDefault?.(); el.classList.remove('on'); held = null; up?.() }
+    el.addEventListener('touchend', off, { passive: false })
+    el.addEventListener('touchcancel', off)
   }
   addEventListener('touchstart', e => {
     TOUCH.enable()
@@ -1311,7 +1348,7 @@ const TOUCH = {
   addEventListener('touchend', end, { passive: true })
   addEventListener('touchcancel', end, { passive: true })
 
-  btn('tDraw', () => { TOUCH.draw = true }, () => { TOUCH.draw = false })
+  btn('tDraw', () => { TOUCH.draw = true }, () => { TOUCH.draw = false }, true)   // aims too
   btn('tReload', () => G.reload())
   btn('tCrouch', () => { TOUCH.crouch = !TOUCH.crouch },)
   btn('tHead', () => G.cycleHead(1))
@@ -1337,9 +1374,12 @@ function readInput(dt) {
     const [rx, ry] = PAD.stick(p, 2, 3)
     if (lx || ly) { mx = lx; mz = ly }
     if (rx || ry) {
-      // slowdown, not magnetism: the stick gets finer while drawn, so a steady aim stays the
-      // player's rather than the game's
-      const k = PAD.LOOK * (G.drawT > 0.15 ? 0.4 : 1) * dt
+      /* Slowdown, not magnetism — the stick gets finer while drawn, so a steady aim stays the
+         player's rather than the game's. 0.4 was too far: at 40% of the turn rate you could not
+         track a charging thrall while pulling, and a control that fights you reads as broken
+         rather than as precision. 0.62 still steadies a long shot and leaves you able to follow
+         something moving. */
+      const k = PAD.LOOK * (G.drawT > 0.15 ? 0.62 : 1) * dt
       yaw -= rx * k
       pitch = clamp(pitch - ry * k, -1.25, 1.25)
     }
@@ -3077,6 +3117,7 @@ const G = {
 window.G = G
 window.A = A          // debug surface, same as G — the gate drives cues through it
 window.SCENE = scene; window.CAM = camera; window.THREE_ = THREE   // debug surfaces
+window.TOUCH = TOUCH
 
 function rows(o, cmp) {
   if (!o) return '<div class="stat"><span>nothing equipped</span><b>&mdash;</b></div>'
@@ -3102,6 +3143,12 @@ function bowStats(b) {
            recovery: Math.round(b.recover * 100) + '%', knockback: b.knock }
 }
 document.getElementById('veil').addEventListener('click', () => G.begin())
+for (const [id, take] of [['cTake', true], ['cLeave', false]]) {
+  const el = document.getElementById(id)
+  const answer = e => { e.preventDefault(); e.stopPropagation(); G.answerCard(take) }
+  el.addEventListener('click', answer)
+  el.addEventListener('touchend', answer, { passive: false })
+}
 
 /* ═══ THE FRAME ═════════════════════════════════════════════════════════════ */
 const WALK = 3.6, RUN = 6.5, GRAV = 19, JUMP_V = 5.4
@@ -3167,8 +3214,10 @@ function step(dt) {
 
   /* — move ——————————————————————————————————————————————— */
   const sprinting = IN.sprint && !IN.crouch && G.drawT < 0.05
+  /* A drawn bow slowed you to 42% of walking pace, which combined with the aim slowdown made a
+     pulled shot feel like wading. The draw is meant to commit you, not to trap you. */
   const want = len > 0 ? (sprinting ? RUN : WALK) * lerp(1, 0.52, G.crouchT)
-                         * lerp(1, 0.42, Math.min(1, G.drawT * 1.5)) * len : 0
+                         * lerp(1, 0.62, Math.min(1, G.drawT * 1.5)) * len : 0
   G.speed += (want - G.speed) * Math.min(1, dt * 11)
   // "loud" is what a blinded Cyclops hunts. Sprinting is loud; a drawn walk is not.
   G.loud = sprinting && G.speed > WALK ? 1 : G.speed > WALK * 0.62 ? 0.3 : 0
@@ -3832,6 +3881,7 @@ window.__poc = window.__game = {
     pinned: stuck.filter(s => s.host).length, thrown: thrown.length,
     particles: POOL.filter(p => p.life > 0).length, shocks: shocks.length,
     loot: G.loot.length, card: G.card?.name || null,
+    cardAnswerable: !!document.getElementById('cTake')?.offsetParent,
     boss: G.boss ? {
       hp: G.boss.hp, max: G.boss.maxHp, phase: G.boss.phase, alive: G.boss.alive,
       blind: G.boss.blind > 0, x: G.boss.pos.x, z: G.boss.pos.z,
@@ -3862,7 +3912,8 @@ window.__poc = window.__game = {
   }),
   camera: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z,
                    fov: camera.fov, yaw, pitch }),
-  input: () => ({ ...IN, padId: PAD.id, padConnected: PAD.connected, touch: TOUCH.on }),
+  input: () => ({ ...IN, padId: PAD.id, padConnected: PAD.connected, touch: TOUCH.on,
+                   tdx: TOUCH.dx, tdy: TOUCH.dy, tdraw: TOUCH.draw }),
   setSpeed: x => { SIM_SPEED = x },
   setPost: on => { POST = !!on },
   post: () => ({ on: POST, passes: composer.passes.length, env: !!scene.environment,
