@@ -148,12 +148,16 @@
   #rotate p { font-size: 15px; letter-spacing: .16em; color: #c9a35f; line-height: 2 }
 
   /* on a small screen the readouts shrink and the loot card stops being a desktop dialog */
+  /* Landscape phone layout. Everything moves to the top corners because the bottom two thirds
+     are thumbs — but they then have to be stacked, not piled: the first version put the readout
+     text and the vitals bars at the same coordinates and drew them straight through each other.
+     The offsets below are the measured heights of the blocks above them. */
   @media (max-height: 560px), (pointer: coarse) {
-    #hud { font-size: 10px }
-    #minimap { width: 96px; height: 96px; bottom: auto; top: 12px; right: 12px }
-    #compass { top: 46px; width: 260px }
-    #vitals { width: 150px; bottom: auto; top: 12px; left: 12px }
-    #quiver { right: 12px; bottom: auto; top: 118px }
+    #hud { font-size: 10px; left: 10px; top: 8px; line-height: 1.32 }
+    #vitals { width: 132px; bottom: auto; left: 10px; top: 92px }   /* under the 6-line readout */
+    #minimap { width: 92px; height: 92px; bottom: auto; top: 8px; right: 10px }
+    #quiver { right: 10px; bottom: auto; top: 108px }               /* under the minimap */
+    #compass { top: 42px; width: 240px }
     .ammo b { font-size: 12px } .ammo span { font-size: 8.5px }
     #obj { display: none }
     #banner { top: 6px; padding: 5px 12px; max-width: 54vw }
