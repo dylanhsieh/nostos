@@ -172,6 +172,30 @@
     .parch { transform: scale(.62) }
   }
 
+  /* THE BRIEFING.
+
+     Shown before each landfall, over a black field, with the narration read aloud. It is the
+     only place in the game that asks the player to stop and read, so it gets the one piece of
+     genuinely typographic treatment: wide letter-spacing, a slow reveal, and nothing else on
+     screen competing with it. */
+  #brief { position: fixed; inset: 0; display: none; place-items: center; z-index: 12;
+           background: #05070b; pointer-events: auto; padding: 6vh 6vw }
+  #brief.on { display: grid }
+  .bwrap { max-width: 760px; text-align: center }
+  #briefWhere { font-size: 12px; letter-spacing: .42em; text-transform: uppercase;
+                color: #c9a35f; font-weight: 500; text-indent: .42em }
+  #briefArt { width: 100%; max-width: 720px; height: auto; margin: 18px 0 22px; opacity: .9 }
+  #briefText { font-size: 15px; line-height: 2.05; color: #cfd6e0; letter-spacing: .035em;
+               white-space: pre-wrap; min-height: 9em; text-align: left }
+  .bgo { margin-top: 26px; font-size: 11px; letter-spacing: .24em; color: #6e7887;
+         text-transform: uppercase; opacity: 0; transition: opacity .8s }
+  .bgo.on { opacity: 1 }
+  @media (max-height: 560px), (pointer: coarse) {
+    #briefText { font-size: 12.5px; line-height: 1.8; min-height: 7em }
+    #briefArt { max-height: 22vh; margin: 10px 0 12px }
+    #briefWhere { font-size: 10px }
+  }
+
   #dmg { position: fixed; inset: 0; pointer-events: none; opacity: 0;
          box-shadow: inset 0 0 190px #7a1520; transition: opacity .26s }
 </style>
@@ -224,6 +248,15 @@
 </div>
 
 <div id="rotate"><p>TURN THE PHONE SIDEWAYS</p></div>
+
+<div id="brief">
+  <div class="bwrap">
+    <h2 id="briefWhere"></h2>
+    <canvas id="briefArt" width="720" height="200"></canvas>
+    <p id="briefText"></p>
+    <div class="bgo" id="briefGo">click to go ashore</div>
+  </div>
+</div>
 
 <div id="veil"><div>
   <h1>NOSTOS</h1>
@@ -296,9 +329,11 @@ const Bank = {
           'pickup', 'loot', 'roar', 'quake', 'fire', 'wave',
           // the hero's own voice, in a subfolder
           'voice/odysseus_a', 'voice/odysseus_b', 'voice/odysseus_c', 'voice/invincible',
-          'twang', 'execute'],
-  buf: {}, loaded: 0, failed: 0, done: false,
-  async load(ctx) {
+          'twang', 'execute',
+          'voice/vo_intro', 'voice/vo_stage1', 'voice/vo_stage2'],
+  buf: {}, loaded: 0, failed: 0, done: false, ready: null,
+  load(ctx) { return this.ready ??= this._load(ctx) },
+  async _load(ctx) {
     await Promise.all(this.NAMES.map(async n => {
       try {
         const r = await fetch(`sfx/${n}.mp3`)
@@ -458,6 +493,31 @@ const A = {
     this.tone(1800, 0.2, 0.002, 0.9, 'square', 0, 320)
     this.hiss(0.3, 0.004, 1.2, 260, 0, 0.8)
   },
+  narrate(key) {
+    this.stopNarration()
+    this.duck(0.3, 30000)                      // hold the music down for the whole reading
+    this.narrator = this.play('voice/' + key, 1.0)
+    /* The FIRST briefing opens before the audio bank has finished decoding, so the intro
+       narration — the one line every player hears — was silent on a cold load and fine on every
+       reload after it. Remember what was wanted and speak it the moment it arrives. */
+    if (!this.narrator) {
+      this.pendingVO = key
+      Bank.ready?.then(() => {
+        if (this.pendingVO !== key) return
+        this.pendingVO = null
+        this.narrator = this.play('voice/' + key, 1.0)
+      })
+    }
+    return !!this.narrator
+  },
+  pendingVO: null,
+  stopNarration() {
+    this.pendingVO = null                      // a skipped briefing must not speak up later
+    try { this.narrator?.stop() } catch { /* already finished */ }
+    this.narrator = null
+    this.duck(1, 400)
+  },
+  narrator: null,
   dry() {
     if (this.play('dry', 0.6)) return
     this.hiss(0.07, 0.002, 0.04, 1500, 0, 3)
@@ -2596,17 +2656,26 @@ const G = {
     { id: 'cyclops', island: 'cyclops', name: 'The Isle of the Cyclopes',
       goon: 'minor_cyclops', goons: 15, boss: 'polyphemus',
       landfall: 'Ithaca is west. This island is not.',
+      biome: 'green', vo: 'vo_stage1',
+      brief: 'The stores are empty. The first land they find rises green out of the water, and\n'
+           + 'there are caves in the hills, and goats, and no smoke from any hearth.\n\n'
+           + 'They go ashore to forage.\n\n'
+           + 'The caves are not empty.',
       clearTask: 'Eliminate the lesser cyclopes',
       bossTask: 'Follow the map north — find Polyphemus',
       map: { from: [0.13, 0.72], to: [0.44, 0.48] } },
     { id: 'legion', island: 'legion', name: 'The Shore of the Armoured Legion',
       goon: 'legionary', goons: 15, boss: 'warlord',
       landfall: 'Someone has drilled soldiers on this beach for years.',
+      biome: 'arid', vo: 'vo_stage2',
+      brief: 'Beyond the strait, a shore where someone has drilled soldiers for years and never\n'
+           + 'told them the war had ended.\n\n'
+           + 'They form up on the sand as the keel touches it.',
       clearTask: 'Cut down the armoured soldiers',
       bossTask: 'The redoubt to the north — the Warlord holds it',
       map: { from: [0.44, 0.48], to: [0.78, 0.29] } },
   ],
-  stage: -1, phase: 'landing',      // landing | clearing | boss | victory | sailing
+  stage: -1, phase: 'landing',      // landing | clearing | boss | victory | sailing | execution
   goonsLeft: 0, spawnLeft: 0, spawnTimer: 0, layout: null,
 
   begin() {
@@ -2620,7 +2689,46 @@ const G = {
     if (!TOUCH.on) cv.requestPointerLock()
     this.startedAt = performance.now()
     this.say('NOSTOS — the homecoming')
-    this.makeLandfall(0)
+    this.brief(0, () => { this.makeLandfall(0); if (!TOUCH.on) cv.requestPointerLock() })
+  },
+
+  /* — the briefing ————————————————————————————————————————
+     Shown before each landfall. The narration reads aloud while the text reveals a character at
+     a time at roughly speaking pace, so the two arrive together — and it is skippable from the
+     first frame, because a cinematic you cannot skip is a cinematic you resent the second time. */
+  brief(stageIndex, then) {
+    const st = this.STAGES[stageIndex]
+    const el = document.getElementById('brief')
+    const txt = document.getElementById('briefText')
+    const go = document.getElementById('briefGo')
+    document.getElementById('briefWhere').textContent =
+      stageIndex === 0 ? 'After Troy' : `Landfall ${stageIndex + 1} — ${st.name}`
+    drawBriefArt(st.biome || 'green')
+    el.classList.add('on')
+    go.classList.remove('on')
+    document.exitPointerLock?.()
+
+    const full = stageIndex === 0 ? INTRO_TEXT + '\n\n' + st.brief : st.brief
+    txt.textContent = ''
+    A.narrate(stageIndex === 0 ? 'vo_intro' : st.vo)
+    let n = 0
+    clearInterval(this._briefT)
+    this._briefT = setInterval(() => {
+      n += 2
+      txt.textContent = full.slice(0, n)
+      if (n >= full.length) { clearInterval(this._briefT); go.classList.add('on') }
+    }, 34)
+
+    const finish = () => {
+      if (!el.classList.contains('on')) return
+      clearInterval(this._briefT)
+      el.classList.remove('on')
+      el.removeEventListener('click', finish)
+      A.stopNarration()
+      then()
+    }
+    el.addEventListener('click', finish)
+    this._briefSkip = finish
   },
 
   /* — the voyage ————————————————————————————————————————— */
@@ -3066,7 +3174,7 @@ const G = {
       document.getElementById('chart').classList.remove('on')
       const next = this.stage + 1
       if (next >= this.STAGES.length) return this.finishVoyage()
-      this.makeLandfall(next)
+      this.brief(next, () => { this.makeLandfall(next); if (!TOUCH.on) cv.requestPointerLock() })
     }
   },
   shout(t) {
@@ -3632,6 +3740,69 @@ function fireBurst(at) {
     if (e.alive && e.pos.distanceTo(at) < HEADS.fire.splash) { e.hurt(20, false, null, 0); e.burning = 3 }
 }
 
+/* — briefing art ————————————————————————————————————————
+   A drawn horizon per biome, in code. Not a screenshot of the level: a woodcut of it, which
+   sets the place without promising a fidelity the low-poly world would then have to meet. */
+const briefCtx = document.getElementById('briefArt').getContext('2d')
+const BIOMES = {
+  green: { sky: ['#1b3550', '#4d7ea8'], land: '#2f4a2b', far: '#1e3320', accent: '#6b8f4a' },
+  arid:  { sky: ['#4a2f1e', '#c08b4a'], land: '#6b5333', far: '#4a3a24', accent: '#9c7b45' },
+  volcanic: { sky: ['#2a0f12', '#8a2b1e'], land: '#241d21', far: '#3a2226', accent: '#d4562a' },
+  mystic: { sky: ['#241537', '#6a4a9c'], land: '#2c1f3d', far: '#3b2b52', accent: '#9b7ad6' },
+  nether: { sky: ['#0c1014', '#2b3a44'], land: '#151a1f', far: '#1e262d', accent: '#5f8fa0' },
+  reef:   { sky: ['#123039', '#5fa3ab'], land: '#1c3a3c', far: '#2a4f4f', accent: '#7fc5c0' },
+  storm:  { sky: ['#161b26', '#46536b'], land: '#20242e', far: '#2b3040', accent: '#8fa3c4' },
+  golden: { sky: ['#5a3d10', '#e0b45c'], land: '#a07f3c', far: '#7d6130', accent: '#ffdd8a' },
+  tropic: { sky: ['#0f3a4a', '#63c2c8'], land: '#2b5a3c', far: '#1d4030', accent: '#8fe0a8' },
+  marble: { sky: ['#2a2438', '#9c8fa8'], land: '#6a6258', far: '#4d4740', accent: '#d8cdb4' },
+}
+function drawBriefArt(biome) {
+  const B = BIOMES[biome] || BIOMES.green
+  const c = briefCtx, W = 720, H = 200
+  c.clearRect(0, 0, W, H)
+  const g = c.createLinearGradient(0, 0, 0, H)
+  g.addColorStop(0, B.sky[0]); g.addColorStop(1, B.sky[1])
+  c.fillStyle = g; c.fillRect(0, 0, W, H)
+  const r = mulberry(biome.length * 7919 + 13)
+  // far ridge, near ridge, then a waterline — three bands is enough to read as a place
+  for (const [col, base, amp, step] of [[B.far, 0.62, 26, 46], [B.land, 0.78, 34, 32]]) {
+    c.fillStyle = col
+    c.beginPath(); c.moveTo(0, H)
+    let y = H * base
+    for (let x = 0; x <= W; x += step) {
+      y = H * base + (r() - 0.5) * amp
+      c.lineTo(x, y)
+    }
+    c.lineTo(W, H); c.closePath(); c.fill()
+  }
+  c.fillStyle = B.accent
+  for (let i = 0; i < 26; i++) {                    // whatever grows or juts here
+    const x = r() * W, h = 6 + r() * 16
+    c.fillRect(x, H * 0.8 - h, 2 + r() * 3, h)
+  }
+  c.fillStyle = '#0a0d12aa'; c.fillRect(0, H - 26, W, 26)   // the sea in front
+  c.strokeStyle = B.accent + '55'; c.lineWidth = 1
+  for (let i = 0; i < 5; i++) {
+    const y = H - 22 + i * 4
+    c.beginPath()
+    for (let x = 0; x <= W; x += 12) c.lineTo(x, y + Math.sin((x + i * 30) * 0.05) * 1.6)
+    c.stroke()
+  }
+  // a single ship, because the story is always about arriving
+  c.fillStyle = '#e6dcc4'
+  c.beginPath(); c.moveTo(W * 0.5 - 14, H - 16); c.lineTo(W * 0.5 + 14, H - 16)
+  c.lineTo(W * 0.5 + 8, H - 9); c.lineTo(W * 0.5 - 8, H - 9); c.closePath(); c.fill()
+  c.fillRect(W * 0.5 - 1, H - 40, 2, 24)
+  c.beginPath(); c.moveTo(W * 0.5 + 1, H - 38); c.lineTo(W * 0.5 + 18, H - 22)
+  c.lineTo(W * 0.5 + 1, H - 20); c.closePath(); c.fill()
+}
+
+const INTRO_TEXT =
+  'Ten years Troy stood. Ten years it burned.\n\n'
++ 'The war is over, and the ships turn west toward Ithaca — toward wives who have stopped\n'
++ 'counting, and sons who have never seen their fathers\u2019 faces.\n\n'
++ 'But the sea is wide, and the gods are not finished with Odysseus.'
+
 /* — the chart ————————————————————————————————————————————
    A hand-drawn Aegean: five islands, a dotted wake, and a hull that actually moves along it. */
 const chartCtx = document.getElementById('chartC').getContext('2d')
@@ -3862,6 +4033,7 @@ window.__poc = window.__game = {
     quiver: G.quiver, maxQuiver: G.maxQuiver, reloading: G.reloadT > 0, head: G.head, bow: G.bow, bowName: G.B.name,
     fov: camera.fov, recoil: G.recoilZ, hitstop: G.hitstop, ring: G.ring,
     stage: G.stage, stageId: G.STAGES[G.stage]?.id ?? null, phase: G.phase,
+    briefing: document.getElementById('brief')?.classList.contains('on') ?? false,
     executing: !!G.exec, execT: G.exec ? +G.exec.t.toFixed(2) : 0,
     goonsLeft: G.goonsLeft, spawnLeft: G.spawnLeft,
     ship: SHIP ? { x: SHIP.x, z: SHIP.z, dist: Math.hypot(G.pos.x - SHIP.x, G.pos.z - SHIP.z) } : null,
@@ -3931,6 +4103,7 @@ window.__poc = window.__game = {
     G.goonsLeft = 0
   },
   toStage(i) { G.makeLandfall(i) },
+  skipBrief() { G._briefSkip?.() },
   skipToBoss() {
     G.spawnLeft = 0; G.goonsLeft = 0
     G.enemies.forEach(e => { if (e.alive) { e.alive = false; scene.remove(e.g) } })
