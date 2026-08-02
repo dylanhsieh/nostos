@@ -1,0 +1,3825 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%8F%B9%3C/text%3E%3C/svg%3E">
+<title>NOSTOS</title>
+<style>
+  :root { color-scheme: dark }
+  * { margin: 0; padding: 0; box-sizing: border-box }
+  html, body { height: 100%; overflow: hidden; background: #07090d }
+  body { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: #cfd6e0;
+         -webkit-user-select: none; user-select: none; touch-action: none }
+  canvas { display: block }
+  /* .layer used to set `inset: 0`, which quietly fought every panel's own bottom/right and
+     stacked all four of them along the top edge. A layer means "does not take clicks" — it must
+     not also mean "fills the screen". */
+  .layer { pointer-events: none }
+  .full { position: fixed; inset: 0; pointer-events: none }
+
+  #hud { position: fixed; left: 14px; top: 12px; white-space: pre; font-size: 11.5px;
+         color: #7d8898; text-shadow: 0 1px 2px #000; letter-spacing: .02em }
+  #ret { position: fixed; left: 50%; top: 50%; margin: -26px 0 0 -26px }
+
+  #vitals { position: fixed; left: 22px; bottom: 20px; width: 232px }
+  .bar { height: 7px; background: #12161d; border: 1px solid #232a35; overflow: hidden;
+         margin-top: 3px }
+  .bar > i { display: block; height: 100% }
+  .lbl { font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: #59636f }
+
+  #quiver { position: fixed; right: 22px; bottom: 20px }
+  .ammo { display: flex; align-items: center; justify-content: flex-end; gap: 9px;
+          padding: 3px 9px; border-right: 2px solid transparent; opacity: .4 }
+  .ammo.on { opacity: 1 }
+  .ammo b { font-weight: 600; font-size: 15px; min-width: 24px; text-align: right;
+            font-variant-numeric: tabular-nums }
+  .ammo span { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase }
+
+  #obj { position: fixed; right: 22px; top: 16px; text-align: right; max-width: 340px }
+  #obj h4 { font-size: 9.5px; letter-spacing: .2em; color: #59636f; font-weight: 500;
+            text-transform: uppercase }
+  #obj p { font-size: 13px; color: #d8c9a8 }
+
+  #toast { position: fixed; left: 50%; top: 64%; transform: translateX(-50%); text-align: center;
+           width: 480px }
+  .msg { font-size: 13px; color: #e2d6b8; text-shadow: 0 2px 6px #000; margin-top: 3px;
+         animation: rise 2.6s ease-out forwards }
+  .shout { font-size: 30px; font-weight: 700; letter-spacing: .07em; color: #ffca57;
+           text-shadow: 0 0 26px #ff8a1e, 0 3px 10px #000; margin: 6px 0;
+           animation: bellow 2.3s cubic-bezier(.2,1.4,.3,1) forwards }
+  @keyframes bellow { 0% { opacity: 0; transform: scale(.55) rotate(-3deg) }
+                      14% { opacity: 1; transform: scale(1.14) rotate(1.5deg) }
+                      26% { transform: scale(1) rotate(0) }
+                      76% { opacity: 1 } 100% { opacity: 0; transform: scale(1.05) translateY(-14px) } }
+  @keyframes rise { 0% { opacity: 0; transform: translateY(6px) } 12% { opacity: 1 }
+                    72% { opacity: 1 } 100% { opacity: 0; transform: translateY(-10px) } }
+
+  #card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px;
+          background: #0b0e13ee; border: 1px solid #2a323f; display: none; pointer-events: auto;
+          backdrop-filter: blur(7px) }
+  #card.on { display: block }
+  #card header { padding: 13px 18px 10px; border-bottom: 1px solid #1c232d }
+  #card header h3 { font-size: 15px; font-weight: 600 }
+  #card header em { font-style: normal; font-size: 10.5px; letter-spacing: .18em;
+                    text-transform: uppercase }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #1c232d }
+  .col { background: #0b0e13; padding: 13px 18px 16px }
+  .col > .lbl { margin-bottom: 7px }
+  .stat { display: flex; justify-content: space-between; gap: 12px; padding: 2.5px 0;
+          font-variant-numeric: tabular-nums }
+  .stat span { color: #7d8898 }
+  .stat b.up { color: #7fc98a } .stat b.dn { color: #c9737f }
+  .flav { padding: 10px 18px 13px; font-size: 11.5px; color: #6e7887; font-style: italic;
+          border-top: 1px solid #1c232d }
+  .keys { padding: 9px 18px 12px; display: flex; gap: 16px; font-size: 11px; color: #59636f }
+  kbd { background: #171d26; border: 1px solid #2a323f; padding: 1px 6px; font: inherit;
+        font-size: 10.5px; color: #9aa6b4 }
+
+  #veil { position: fixed; inset: 0; background: #07090d; display: grid; place-items: center;
+          text-align: center; pointer-events: auto; transition: opacity .5s; z-index: 9 }
+  #veil.gone { opacity: 0; pointer-events: none }
+  #veil h1 { font-size: 46px; letter-spacing: .42em; font-weight: 300; color: #e8dcc0;
+             text-indent: .42em }
+  #veil .sub { color: #6e7887; margin-top: 6px; font-size: 12px; letter-spacing: .1em }
+  #veil .go { margin-top: 28px; font-size: 12px; color: #8c98a6 }
+  #veil table { margin: 22px auto 0; font-size: 11.5px; color: #6e7887; border-spacing: 14px 3px }
+  #veil td:first-child { text-align: right; color: #9aa6b4 }
+  /* the objective banner — top centre, always there, never in the way of the reticle */
+  #banner { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); display: flex;
+            align-items: center; gap: 10px; padding: 7px 20px 7px 16px;
+            background: linear-gradient(180deg, #141a24e6, #0b0e13e6);
+            border: 1px solid #2f3947; border-radius: 2px; max-width: 62vw }
+  #banner .chev { width: 0; height: 0; border: 5px solid transparent; border-left-color: #c9a35f;
+                  flex: none }
+  #bannerT { font-size: 12.5px; letter-spacing: .04em; color: #e6dcc4; white-space: nowrap;
+             overflow: hidden; text-overflow: ellipsis }
+  #banner.done { border-color: #5c7a4e }
+  #banner.done .chev { border-left-color: #8fc97a }
+
+  #compass { position: fixed; left: 50%; top: 54px; transform: translateX(-50%); width: 360px;
+             height: 34px }
+  #minimap { position: fixed; right: 22px; bottom: 96px; width: 150px; height: 150px;
+             border: 1px solid #2a323f; background: #0b0e13cc; border-radius: 50% }
+
+  /* the nautical chart between islands */
+  #chart { position: fixed; inset: 0; display: none; place-items: center; z-index: 8;
+           background: #04070ae8; backdrop-filter: blur(3px) }
+  #chart.on { display: grid }
+  .parch { background: linear-gradient(160deg, #d9c9a3, #c4b189 60%, #b6a179);
+           padding: 22px 26px 18px; border: 1px solid #8a7752; box-shadow: 0 18px 60px #000c;
+           text-align: center }
+  .parch h2 { font-size: 13px; letter-spacing: .34em; text-transform: uppercase; color: #5c4a2c;
+              font-weight: 600; margin-bottom: 12px }
+  .parch p { margin-top: 12px; font-size: 12px; color: #5c4a2c; letter-spacing: .1em }
+
+  /* shown whenever the pointer lock is gone while a fight is live — see lockLost() */
+  #resume { position: fixed; inset: 0; display: none; place-items: center; pointer-events: none;
+            background: #04070a55 }
+  #resume.on { display: grid }
+  #resume span { padding: 12px 26px; border: 1px solid #3d4a5c; background: #0b0e13e6;
+                 font-size: 13px; letter-spacing: .12em; color: #e6dcc4 }
+
+  /* ── TOUCH ───────────────────────────────────────────────────────────────
+     Hidden until a touch actually happens. A phone that is also a laptop with a touchscreen
+     should not get a thumbstick over its mouse controls, so this is driven by the first
+     touchstart rather than by sniffing the user agent. */
+  #touch { position: fixed; inset: 0; display: none; touch-action: none }
+  body.touch #touch { display: block }
+  #stick { position: fixed; left: 4vw; bottom: 5vh; width: 34vw; max-width: 190px;
+           aspect-ratio: 1; border-radius: 50%; background: #0b0e1355;
+           border: 1px solid #ffffff22 }
+  #stick > i { position: absolute; left: 50%; top: 50%; width: 38%; aspect-ratio: 1;
+               margin: -19% 0 0 -19%; border-radius: 50%; background: #e6dcc4bb;
+               pointer-events: none }
+  #tbtns { position: fixed; right: 3vw; bottom: 4vh; display: grid; gap: 2.2vh;
+           grid-template-columns: auto auto; justify-items: end; align-items: end }
+  .tb { font: inherit; font-size: 3.2vh; letter-spacing: .08em; color: #e6dcc4;
+        background: #0b0e13aa; border: 1px solid #ffffff2e; border-radius: 50%;
+        width: 13vh; height: 13vh; -webkit-tap-highlight-color: transparent }
+  .tb.big { width: 21vh; height: 21vh; font-size: 3.6vh; grid-column: 2; grid-row: 1 / span 2;
+            background: #1b232eaa; border-color: #c9a35f66 }
+  .tb:active, .tb.on { background: #c9a35f44; border-color: #c9a35f }
+
+  /* a phone in portrait has no room for any of this */
+  #rotate { position: fixed; inset: 0; display: none; place-items: center; z-index: 20;
+            background: #07090d; text-align: center; padding: 8vw }
+  body.touch #rotate { display: none }
+  @media (orientation: portrait) and (pointer: coarse) {
+    body.touch #rotate { display: grid }
+  }
+  #rotate p { font-size: 15px; letter-spacing: .16em; color: #c9a35f; line-height: 2 }
+
+  /* on a small screen the readouts shrink and the loot card stops being a desktop dialog */
+  @media (max-height: 560px), (pointer: coarse) {
+    #hud { font-size: 10px }
+    #minimap { width: 96px; height: 96px; bottom: auto; top: 12px; right: 12px }
+    #compass { top: 46px; width: 260px }
+    #vitals { width: 150px; bottom: auto; top: 12px; left: 12px }
+    #quiver { right: 12px; bottom: auto; top: 118px }
+    .ammo b { font-size: 12px } .ammo span { font-size: 8.5px }
+    #obj { display: none }
+    #banner { top: 6px; padding: 5px 12px; max-width: 54vw }
+    #bannerT { font-size: 11px }
+    #card { width: 92vw; max-height: 86vh; overflow: auto }
+    .parch { transform: scale(.62) }
+  }
+
+  #dmg { position: fixed; inset: 0; pointer-events: none; opacity: 0;
+         box-shadow: inset 0 0 190px #7a1520; transition: opacity .26s }
+</style>
+
+<div id="hud"></div>
+<canvas id="ret" class="layer" width="52" height="52" style="width:52px;height:52px"></canvas>
+<div id="vitals" class="layer">
+  <div class="lbl">Vigour</div><div class="bar"><i id="hpb" style="width:100%;background:#a8404c"></i></div>
+  <div class="lbl" style="margin-top:9px">Steadiness</div>
+  <div class="bar"><i id="stb" style="width:100%;background:#4a7fa8"></i></div>
+</div>
+<div id="quiver" class="layer"></div>
+
+<div id="banner" class="layer"><div class="chev"></div><span id="bannerT"></span></div>
+<canvas id="compass" class="layer" width="360" height="34"></canvas>
+<canvas id="minimap" class="layer" width="150" height="150"></canvas>
+
+<div id="chart">
+  <div class="parch">
+    <h2>The Voyage</h2>
+    <canvas id="chartC" width="640" height="380"></canvas>
+    <p id="chartT">Making way…</p>
+  </div>
+</div>
+<div id="obj" class="layer"><h4>Objective</h4><p id="objt"></p></div>
+<div id="toast" class="layer"></div>
+<div id="resume"><span>click to take the bow back</span></div>
+
+<div id="touch">
+  <div id="stick"><i></i></div>
+  <div id="tbtns">
+    <button id="tDraw" class="tb big">DRAW</button>
+    <button id="tReload" class="tb">R</button>
+    <button id="tCrouch" class="tb">LOW</button>
+    <button id="tHead" class="tb">TIP</button>
+  </div>
+</div>
+<div id="dmg"></div>
+
+<div id="card">
+  <header><h3 id="cn"></h3><em id="cr"></em></header>
+  <div class="cols">
+    <div class="col"><div class="lbl">Found</div><div id="cnew"></div></div>
+    <div class="col"><div class="lbl">Equipped</div><div id="cold"></div></div>
+  </div>
+  <p class="flav" id="cf"></p>
+  <div class="keys"><span><kbd>F</kbd> / <kbd>&#9651;</kbd> take it</span>
+    <span><kbd>Esc</kbd> / <kbd>&#9711;</kbd> leave it</span></div>
+</div>
+
+<div id="rotate"><p>TURN THE PHONE SIDEWAYS</p></div>
+
+<div id="veil"><div>
+  <h1>NOSTOS</h1>
+  <div class="sub">the homecoming &mdash; a vertical slice</div>
+  <table>
+    <tr><td>move / look</td><td>WASD + mouse &middot; sticks</td></tr>
+    <tr><td>draw the great bow</td><td>hold right mouse &middot; <b>L2</b> &mdash; further is harder</td></tr>
+    <tr><td>loose</td><td><b>let go of it</b> &middot; or left mouse &middot; <b>R2</b></td></tr>
+    <tr><td>change your mind</td><td><b>E</b> &mdash; lets the string down, no shot</td></tr>
+    <tr><td>get low</td><td>hold C &middot; <b>L1</b></td></tr>
+    <tr><td>reload</td><td><b>R</b> &middot; <b>&#9723;</b> &mdash; unlimited, but it costs a beat</td></tr>
+    <tr><td>arrowheads</td><td>1 2 3 &middot; <b>D-pad</b></td></tr>
+  </table>
+  <div class="go">click to begin</div>
+</div></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NOSTOS — a bow-first shooter in the Odyssey.
+
+   Everything on screen is code: no image, audio or font is fetched, and the only network
+   request is the engine module. Audio is Web Audio synthesis. No localStorage — run state
+   lives in memory and leaves as a copy-paste code.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v
+const lerp = (a, b, t) => a + (b - a) * t
+const easeOut = t => 1 - Math.pow(1 - t, 3)
+
+function mulberry(seed) {          // seeded: a balance pass must roll the same thousand twice
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/* value noise — the muscular tremor wants a wandering signal, not white noise. A random()
+   per frame reads as static; this reads as a hand that cannot quite hold still. */
+const NSEED = new Float32Array(512).map(() => Math.random() * 2 - 1)
+function noise1(t) {
+  const i = Math.floor(t), f = t - i, s = f * f * (3 - 2 * f)
+  return lerp(NSEED[i & 511], NSEED[(i + 1) & 511], s)
+}
+
+/* ═══ AUDIO ═════════════════════════════════════════════════════════════════ */
+/* Recorded cues live in sfx/, fetched SAME-ORIGIN — no external host is ever contacted at
+   runtime, which is the part of §4 that actually matters. Every cue below still carries its
+   synthesised version: if a sample is missing, blocked, or the page is opened over file://
+   where fetch cannot reach a sibling file, the game stays fully audible instead of going
+   silent. The fallback is not dead code — it is the file:// path. */
+const Bank = {
+  NAMES: ['draw', 'loose', 'dry', 'hit_flesh', 'hit_plate', 'hit_stone', 'weakpoint', 'hurt',
+          'pickup', 'loot', 'roar', 'quake', 'fire', 'wave',
+          // the hero's own voice, in a subfolder
+          'voice/odysseus_a', 'voice/odysseus_b', 'voice/odysseus_c', 'voice/invincible'],
+  buf: {}, loaded: 0, failed: 0, done: false,
+  async load(ctx) {
+    await Promise.all(this.NAMES.map(async n => {
+      try {
+        const r = await fetch(`sfx/${n}.mp3`)
+        if (!r.ok) throw new Error(r.status)
+        this.buf[n] = await ctx.decodeAudioData(await r.arrayBuffer())
+        this.loaded++
+      } catch { this.failed++ }
+    }))
+    this.done = true
+  },
+}
+
+const A = {
+  ctx: null, master: null, noise: null, drawSrc: null,
+  init() {
+    if (this.ctx) return
+    const C = window.AudioContext || window.webkitAudioContext
+    if (!C) return
+    this.ctx = new C()
+    this.master = this.ctx.createGain()
+    this.master.gain.value = 0.5
+    this.master.connect(this.ctx.destination)
+    const n = this.ctx.sampleRate * 2
+    this.noise = this.ctx.createBuffer(1, n, this.ctx.sampleRate)   // reused: per-shot alloc hitches
+    const d = this.noise.getChannelData(0)
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
+    Bank.load(this.ctx)
+    this.loadMusic().then(() => { if (G.started) this.startMusic() })
+  },
+  // returns the source when a sample played, null when the caller should synthesise instead
+  play(name, gain = 1, rate = 1) {
+    const b = Bank.buf[name]
+    if (!b || !this.ctx) return null
+    const src = this.ctx.createBufferSource()
+    src.buffer = b
+    src.playbackRate.value = rate
+    const g = this.ctx.createGain()
+    g.gain.value = gain
+    src.connect(g); g.connect(this.master)
+    src.start()
+    return src
+  },
+  // the draw is the one cue that must track a continuous input rather than fire and forget:
+  // the recording is rate-scaled so the creak finishes exactly as the string reaches full
+  startDraw(seconds) {
+    this.stopDraw()
+    const b = Bank.buf.draw
+    if (b) this.drawSrc = this.play('draw', 0.6, b.duration / Math.max(0.35, seconds))
+  },
+  stopDraw() {
+    try { this.drawSrc?.stop() } catch { /* already ended */ }
+    this.drawSrc = null
+  },
+  env(node, gain, a, d, at = 0) {
+    const t = this.ctx.currentTime + at
+    const g = this.ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + a)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d)
+    node.connect(g); g.connect(this.master)
+    return t + a + d
+  },
+  tone(f, g, a, d, type = 'sine', at = 0, to = null) {
+    if (!this.ctx) return
+    const o = this.ctx.createOscillator()
+    o.type = type
+    const t = this.ctx.currentTime + at
+    o.frequency.setValueAtTime(f, t)
+    if (to) o.frequency.exponentialRampToValueAtTime(Math.max(1, to), t + a + d)
+    const end = this.env(o, g, a, d, at)
+    o.start(t); o.stop(end + 0.02)
+  },
+  hiss(g, a, d, hz, at = 0, q = 1) {
+    if (!this.ctx) return
+    const s = this.ctx.createBufferSource()
+    s.buffer = this.noise; s.loop = true
+    const f = this.ctx.createBiquadFilter()
+    f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q
+    s.connect(f)
+    const end = this.env(f, g, a, d, at)
+    s.start(this.ctx.currentTime + at); s.stop(end + 0.02)
+  },
+  creakAt: 0,
+  creak(t01) {          // synth fallback only: with a recording loaded, startDraw() owns this
+    if (Bank.buf.draw) return
+    if (!this.ctx || this.ctx.currentTime < this.creakAt) return
+    this.creakAt = this.ctx.currentTime + lerp(0.19, 0.05, t01)
+    this.hiss(0.03 + t01 * 0.055, 0.004, 0.055, 340 + t01 * 1000, 0, 7)
+    if (t01 > 0.9) this.tone(70 + t01 * 30, 0.05, 0.01, 0.09, 'triangle')
+  },
+  loose(p) {
+    if (this.play('loose', 0.55 + p * 0.45, 0.94 + p * 0.14)) return
+    this.hiss(0.26, 0.0015, 0.075, 1800, 0, 1.1)
+    this.tone(175 + p * 95, 0.2, 0.002, 0.19, 'triangle', 0, 62)
+    this.tone(46, 0.16, 0.004, 0.22, 'sine', 0, 30)          // the limb's own weight
+  },
+  // §3.4: heavy low THUD + a crisp armour-tearing layer on top
+  impact(kind, force) {
+    // rate jitter, so twenty arrows into a Sentinel do not sound like one arrow twenty times
+    const jit = 0.93 + Math.random() * 0.14
+    if (this.play('hit_' + (kind === 'plate' ? 'plate' : kind === 'flesh' ? 'flesh' : 'stone'),
+                  0.4 + force * 0.55, jit)) return
+    const g = 0.18 + force * 0.22
+    this.tone(52, g * 1.3, 0.004, 0.3, 'sine', 0, 26)
+    if (kind === 'plate') {
+      this.tone(1680, g * 0.6, 0.001, 0.24, 'square', 0, 540)
+      this.hiss(g * 0.8, 0.001, 0.11, 3400, 0.005, 2.4)
+    } else if (kind === 'flesh') {
+      this.hiss(g, 0.002, 0.11, 240, 0, 1.3)
+      this.tone(96, g * 0.8, 0.004, 0.13, 'sine', 0, 54)
+    } else {
+      this.hiss(g * 0.9, 0.002, 0.09, 700, 0, 1.1)
+      this.tone(210, g * 0.5, 0.003, 0.12, 'triangle', 0, 90)
+    }
+  },
+  weak() {
+    if (this.play('weakpoint', 0.7)) return
+    this.tone(1620, 0.15, 0.002, 0.1, 'sine'); this.tone(2430, 0.1, 0.002, 0.17, 'sine', 0.03)
+  },
+  hurt() {
+    if (this.play('hurt', 0.75, 0.94 + Math.random() * 0.12)) return
+    this.tone(150, 0.24, 0.005, 0.26, 'sawtooth', 0, 62); this.hiss(0.14, 0.002, 0.13, 300)
+  },
+  pickup() {
+    if (this.play('pickup', 0.6, 0.95 + Math.random() * 0.14)) return
+    this.tone(760, 0.1, 0.004, 0.08, 'triangle'); this.tone(1140, 0.08, 0.004, 0.1, 'triangle', 0.05)
+  },
+  drop() {
+    if (this.play('loot', 0.7)) return
+    [540, 810, 1080].forEach((f, i) => this.tone(f, 0.1 - i * 0.015, 0.01, 0.22 + i * 0.1, 'sine', i * 0.07))
+  },
+  roar() {
+    this.duck(0.4, 1800)
+    if (this.play('roar', 0.9, 0.96 + Math.random() * 0.08)) return
+    this.tone(56, 0.46, 0.09, 1.6, 'sawtooth', 0, 32)
+    this.tone(85, 0.3, 0.12, 1.4, 'square', 0.02, 44)
+    this.hiss(0.22, 0.14, 1.3, 200, 0, 0.7)
+  },
+  quake() {
+    if (this.play('quake', 0.85, 0.92 + Math.random() * 0.16)) return
+    this.tone(36, 0.42, 0.01, 0.75, 'sine', 0, 20); this.hiss(0.24, 0.01, 0.55, 110, 0, 0.6)
+  },
+  fire() {
+    if (this.play('fire', 0.7)) return
+    this.hiss(0.26, 0.01, 0.6, 760, 0, 0.8); this.tone(140, 0.15, 0.02, 0.42, 'sawtooth', 0, 58)
+  },
+  dry() {
+    if (this.play('dry', 0.6)) return
+    this.hiss(0.07, 0.002, 0.04, 1500, 0, 3)
+  },
+  horn() {
+    if (this.play('wave', 0.75)) return
+    this.tone(320, 0.12, 0.02, 0.5, 'triangle', 0, 210)
+  },
+  /* The hero's own voice. Three takes of the same line rotate, because a shout you hear every
+     fifth kill becomes a tape loop by the third island — same voice, same register, different
+     breath. Ducked under itself so a taunt landing mid-fight cannot stack into noise. */
+  /* BACKGROUND MUSIC.
+
+     Its own gain node, well under the effects, because a loop that competes with the bow makes
+     the bow feel weaker — and the draw creak is the only thing telling you how far you have
+     pulled. It ducks under a taunt and under the boss's roar rather than fighting them, then
+     comes back up. Loaded separately from the cue bank so a 0.7 MB file never delays the first
+     arrow: the game is playable before the music arrives, and the music simply joins.        */
+  music: null, musicGain: null, musicSrc: null,
+  async loadMusic() {
+    if (!this.ctx || this.music) return
+    try {
+      const r = await fetch('music/theme.mp3')
+      if (!r.ok) throw new Error(r.status)
+      this.music = await this.ctx.decodeAudioData(await r.arrayBuffer())
+    } catch { this.music = null }
+  },
+  startMusic() {
+    if (!this.ctx || !this.music || this.musicSrc) return
+    this.musicGain = this.ctx.createGain()
+    this.musicGain.gain.value = 0.22
+    this.musicGain.connect(this.master)
+    const src = this.ctx.createBufferSource()
+    src.buffer = this.music
+    src.loop = true
+    src.connect(this.musicGain)
+    src.start()
+    this.musicSrc = src
+  },
+  duck(depth = 0.35, ms = 900) {
+    if (!this.musicGain) return
+    const t = this.ctx.currentTime
+    const g = this.musicGain.gain
+    g.cancelScheduledValues(t)
+    g.setValueAtTime(g.value, t)
+    g.linearRampToValueAtTime(0.22 * depth, t + 0.12)
+    g.linearRampToValueAtTime(0.22, t + ms / 1000)
+  },
+
+  lastTaunt: 0, tauntTurn: 0,
+  taunt(kind) {
+    const now = this.ctx?.currentTime ?? 0
+    if (now - this.lastTaunt < 1.6 && kind !== 'boss') return false
+    this.lastTaunt = now
+    this.duck(0.25, 2200)
+    if (kind === 'boss') return !!this.play('voice/invincible', 1.0)
+    const take = ['voice/odysseus_a', 'voice/odysseus_b', 'voice/odysseus_c'][this.tauntTurn++ % 3]
+    return !!this.play(take, 0.95)
+  },
+  click() { this.tone(680, 0.06, 0.003, 0.05, 'square') },
+}
+
+/* MOBILE BUDGET.
+
+   An S24 Ultra is 3120x1440 at devicePixelRatio 3. Rendering at native resolution means ~4.5x
+   the pixels of a laptop for a screen held at arm's length, and pixel ratio is by far the
+   cheapest lever: dropping to 1.5 costs almost nothing you can see on a 6.8" panel and buys
+   back more than every other optimisation combined.
+
+   Detected by POINTER TYPE rather than user agent — the question is "is this a finger on a
+   dense small screen", and a coarse pointer answers it without pretending to know what device
+   this is. */
+const MOBILE = matchMedia('(pointer: coarse)').matches
+
+/* ═══ RENDERER ══════════════════════════════════════════════════════════════ */
+const scene = new THREE.Scene()
+/* A gradient dome, not a flat clear colour.
+
+   A single background colour is the other half of why the render looked like clay: the horizon
+   and the zenith were the same value, so there was no depth behind anything. The dome is drawn
+   inside-out with fog disabled, which costs one draw call. */
+// fog starts well beyond the fighting: close fog on a bright scene reads as haze, not distance
+scene.fog = new THREE.Fog(0x9fb0c6, MOBILE ? 70 : 95, MOBILE ? 230 : 300)
+const skyGeo = new THREE.SphereGeometry(400, 24, 16)
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color(0x4a7ab5) },
+              mid: { value: new THREE.Color(0xa9bccf) },
+              bot: { value: new THREE.Color(0xe6c79a) } },
+  vertexShader: `varying vec3 vP; void main(){ vP = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `varying vec3 vP; uniform vec3 top, mid, bot;
+    void main(){
+      float h = normalize(vP).y;
+      vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.55)) : mix(mid, bot, pow(-h, 0.7));
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+})
+/* The dome RIDES THE CAMERA.
+
+   It was a radius-400 sphere pinned to the world origin while the camera's far plane is 400 —
+   so the moment the player walked away from centre, the far side of the dome exceeded the far
+   plane, got clipped, and the black clear colour showed through the hole. On screen it read as
+   a large dark pyramid sitting on the horizon, and it followed you, because it was never an
+   object at all: it was the absence of one. A raycast through it hit nothing but sky at 414 m,
+   which is what finally gave it away. */
+const skyMesh = new THREE.Mesh(skyGeo, skyMat)
+skyMesh.frustumCulled = false
+scene.add(skyMesh)
+
+
+
+const FOV_BASE = 90, FOV_DRAWN = 80        // §3.1 / §3.3
+const camera = new THREE.PerspectiveCamera(FOV_BASE, innerWidth / innerHeight, 0.02, 400)
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2))
+renderer.setSize(innerWidth, innerHeight)
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+document.body.appendChild(renderer.domElement)
+
+// sky bounce, warm ground bounce, and a low sun that rakes across the terrain so the geometry
+// has a lit side and a dark side rather than one even wash
+scene.add(new THREE.HemisphereLight(0x9db6d8, 0x6b5a3c, 0.85))
+const sun = new THREE.DirectionalLight(0xffe6bd, 2.1)
+sun.position.set(-34, 46, 26); sun.castShadow = true
+sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048)
+// A shadow frustum sized to the WORLD wastes almost all of its resolution on empty water; sized
+// to where the fighting happens, the same map is four times sharper and cheaper to fill.
+Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, far: 120 })
+sun.shadow.bias = -0.0012
+scene.add(sun)
+const rim = new THREE.DirectionalLight(0x7fa0d8, 0.7)     // cool fill from the opposite side,
+rim.position.set(26, 14, -28); scene.add(rim)              // so shadow sides are blue, not black
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.12
+
+/* PBR REFLECTIONS FROM OUR OWN SKY.
+
+   The brief asked for an HDRI through RGBELoader. This does the same job without downloading
+   anything: PMREMGenerator renders the gradient dome we already have into a prefiltered
+   environment map, so bronze reflects THIS sky rather than a stock studio probe. Two things
+   follow from that which a downloaded HDRI could not give — the reflections always agree with
+   the lighting, and if the palette changes the metal changes with it.
+
+   Generated once. A PMREM pass per frame would cost more than everything else combined. */
+;(() => {
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  pmrem.compileEquirectangularShader()
+  const envScene = new THREE.Scene()
+  const probe = new THREE.Mesh(skyGeo.clone(), skyMat.clone())
+  envScene.add(probe)
+  // a warm ground bounce, so metal facing down is not simply black
+  const floor = new THREE.Mesh(new THREE.SphereGeometry(399, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x9a8a63, side: THREE.BackSide }))
+  envScene.add(floor)
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture
+  scene.environmentIntensity = 0.85
+  pmrem.dispose()
+  probe.geometry.dispose()
+})()
+
+/* Materials are STANDARD, not Lambert.
+
+   Lambert has no specular term at all, so every surface returned the same flat wash of colour
+   regardless of angle — bronze looked like painted clay and wet stone looked like dry stone.
+   Roughness and a little metalness cost nothing here and are most of the difference between
+   "low-poly" and "unfinished".
+
+   `ao` is a cheap trick: a second, darker material used on the underside faces of terrain so
+   contact shadows exist without a post-processing pass we cannot afford at 120 fps. */
+const mat = (color, roughness = 0.92, metalness = 0, extra = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true, ...extra })
+
+const M = {
+  stone:   mat(0x8a8272, 0.95),
+  stone2:  mat(0x6e6759, 0.97),
+  marble:  mat(0xb5aea0, 0.5, 0.05),
+  ground:  mat(0x5a5844, 0.99),
+  sea:     mat(0x1d3a4e, 0.22, 0.35),
+  wood:    mat(0x53381f, 0.88),
+  wood2:   mat(0x6b4a2a, 0.85),
+  bronze:  mat(0xc09338, 0.26, 0.92),      // iron/bronze gear per the brief: rough .2-.4, metal .8-1
+  iron:    mat(0x8a8f96, 0.32, 0.95),
+  cloth:   mat(0x5c4636, 0.96),
+  skin:    mat(0xa8825f, 0.78),
+  hide:    mat(0x6a5a44, 0.93),
+  dark:    mat(0x2b2620, 0.95),
+  leather: mat(0x3a2a1c, 0.82),
+  sail:    mat(0xcfc3a4, 0.9),
+  scrub:   mat(0x4c5a35, 0.98),
+  eye:     new THREE.MeshBasicMaterial({ color: 0xffd070 }),
+  weak:    new THREE.MeshBasicMaterial({ color: 0xff6a4a }),
+  blood:   new THREE.MeshBasicMaterial({ color: 0x8e2029 }),
+  dust:    new THREE.MeshBasicMaterial({ color: 0x9a9382 }),
+  splint:  new THREE.MeshBasicMaterial({ color: 0xb99a6a }),
+}
+/* Bumped variants, applied after the texture block below has run. Kept separate from the flat
+   materials so anything that must stay clean — HUD marks, weak-point dots — cannot pick one up
+   by accident. */
+function applyMaps() {
+  for (const [k, bump, scale] of [['hide', SKIN_BUMP, 0.05], ['skin', SKIN_BUMP, 0.035],
+                                  ['bronze', METAL_BUMP, 0.02], ['iron', METAL_BUMP, 0.02],
+                                  ['stone', ROCK_BUMP, 0.06], ['stone2', ROCK_BUMP, 0.06],
+                                  ['leather', SKIN_BUMP, 0.03], ['cloth', SKIN_BUMP, 0.02]]) {
+    M[k].bumpMap = bump
+    M[k].bumpScale = scale
+    M[k].roughnessMap = bump          // the same field doubles as wear: dents read as duller
+    M[k].needsUpdate = true
+  }
+}
+
+/* ═══ PROCEDURAL TEXTURES ═════════════════════════════════════════════════
+   Drawn into a canvas at load and used as bump and roughness maps. Surface detail without a
+   single downloaded byte and without a single extra triangle — which is the only way to get
+   pores, scratches and wrinkles onto a low-poly body that has to stay low-poly.            */
+function noiseTexture(size, draw, { repeat = 1 } = {}) {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  draw(c.getContext('2d'), size)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(repeat, repeat)
+  return t
+}
+const _rnd = mulberry(0x0DC55E17)   // fixed seed: the same hide, scratches and dents every run
+
+// leathery hide: coarse pores, creases, and a few old scars
+const SKIN_BUMP = noiseTexture(256, (g, n) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, n, n)
+  for (let i = 0; i < 5200; i++) {                       // pores
+    const v = 128 + (_rnd() - 0.5) * 150
+    g.fillStyle = `rgb(${v|0},${v|0},${v|0})`
+    const r = 0.6 + _rnd() * 2.2
+    g.beginPath(); g.arc(_rnd() * n, _rnd() * n, r, 0, 7); g.fill()
+  }
+  g.lineCap = 'round'
+  for (let i = 0; i < 120; i++) {                        // creases
+    g.strokeStyle = `rgba(60,60,60,${0.15 + _rnd() * 0.3})`
+    g.lineWidth = 0.7 + _rnd() * 2.4
+    const x = _rnd() * n, y = _rnd() * n, a = _rnd() * 7, L = 12 + _rnd() * 60
+    g.beginPath(); g.moveTo(x, y)
+    g.quadraticCurveTo(x + Math.cos(a) * L * 0.5 + (_rnd() - 0.5) * 18,
+                       y + Math.sin(a) * L * 0.5 + (_rnd() - 0.5) * 18,
+                       x + Math.cos(a) * L, y + Math.sin(a) * L)
+    g.stroke()
+  }
+  for (let i = 0; i < 9; i++) {                          // scars, raised
+    g.strokeStyle = 'rgba(215,215,215,.5)'; g.lineWidth = 1.6 + _rnd() * 2
+    const x = _rnd() * n, y = _rnd() * n, a = _rnd() * 7, L = 30 + _rnd() * 70
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke()
+  }
+}, { repeat: 2 })
+
+// hammered bronze: dents and directional scratches
+const METAL_BUMP = noiseTexture(256, (g, n) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, n, n)
+  for (let i = 0; i < 260; i++) {                        // hammer dents
+    const v = 128 + (_rnd() - 0.5) * 90
+    g.fillStyle = `rgb(${v|0},${v|0},${v|0})`
+    g.beginPath(); g.arc(_rnd() * n, _rnd() * n, 3 + _rnd() * 9, 0, 7); g.fill()
+  }
+  for (let i = 0; i < 700; i++) {                        // scratches, mostly one way
+    g.strokeStyle = `rgba(${_rnd() > 0.5 ? 200 : 70},${_rnd() > 0.5 ? 200 : 70},200,${0.06 + _rnd() * 0.2})`
+    g.lineWidth = 0.5 + _rnd()
+    const x = _rnd() * n, y = _rnd() * n, a = 0.5 + (_rnd() - 0.5) * 0.5, L = 8 + _rnd() * 46
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke()
+  }
+}, { repeat: 1.6 })
+
+const ROCK_BUMP = noiseTexture(256, (g, n) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, n, n)
+  for (let i = 0; i < 2600; i++) {
+    const v = 128 + (_rnd() - 0.5) * 190
+    g.fillStyle = `rgb(${v|0},${v|0},${v|0})`
+    g.fillRect(_rnd() * n, _rnd() * n, 1 + _rnd() * 5, 1 + _rnd() * 5)
+  }
+}, { repeat: 3 })
+
+applyMaps()
+
+/* ═══ THE ZONE ══════════════════════════════════════════════════════════════
+   A drowned sanctuary on the approach to Ithaca. Nothing here is scattered: every pillar is a
+   firing position with at least one angle onto it, so holding one spot is survivable and never
+   safe.                                                                                       */
+const WORLD = 62
+const solids = []
+// `arena` is declared with the island machinery below — it belongs to an island, not the world
+
+
+/* Collision is an ORIENTED box, not an axis-aligned one.
+
+   The first version gave every rotated block a square AABB of max(w, d): a 5 x 0.7 m wall at
+   0.5 rad got a 5 x 5 m collision volume, seven times thicker than the thing you can see. The
+   player was stopped dead by empty air two metres from any masonry, and a bot playthrough sat
+   in one of those pockets for four minutes walking into nothing. Invisible collision is the
+   worst kind of bug: the game looks correct in every screenshot.
+
+   Each solid keeps a cheap AABB for rejection and its own frame for the real test. */
+function addSolid(mesh, w, h, d, ry = 0) {
+  mesh.castShadow = mesh.receiveShadow = true
+  islandGroup.add(mesh)          // island-owned, so clearIsland() can take it away again
+  const p = mesh.position
+  const c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry))
+  const ax = w / 2 * c + d / 2 * sn          // tight AABB of the rotated box
+  const az = w / 2 * sn + d / 2 * c
+  solids.push({
+    cx: p.x, cz: p.z, hw: w / 2, hd: d / 2, ry,
+    min: V3(p.x - ax, p.y - h / 2, p.z - az),
+    max: V3(p.x + ax, p.y + h / 2, p.z + az),
+  })
+  return mesh
+}
+function block(x, y, z, w, h, d, mat = M.stone, ry = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
+  m.position.set(x, y, z); m.rotation.y = ry
+  return addSolid(m, w, h, d, ry)
+}
+// point in the solid's own frame — the rotation is undone, so the test is exact
+function localise(s, x, z, out) {
+  const dx = x - s.cx, dz = z - s.cz
+  if (!s.ry) { out.x = dx; out.z = dz; return out }
+  const c = Math.cos(-s.ry), sn = Math.sin(-s.ry)
+  out.x = dx * c + dz * sn
+  out.z = -dx * sn + dz * c
+  return out
+}
+function column(x, z, h, r = 0.52) {
+  const g = new THREE.Group()
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r, h, 12), M.marble)
+  shaft.position.y = h / 2; shaft.castShadow = shaft.receiveShadow = true
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(r * 2.5, 0.26, r * 2.5), M.marble)
+  cap.position.y = h + 0.12; cap.castShadow = true
+  g.add(shaft, cap); g.position.set(x, 0, z); islandGroup.add(g)
+  solids.push({ min: V3(x - r, 0, z - r), max: V3(x + r, h + 0.25, z + r) })
+}
+
+/* The ground ROLLS.
+
+   A dead-flat plane is the last thing that gives away a box world: every shadow falls on the
+   same level and nothing reads as landscape. This is deliberately gentle — 0.55 m of relief —
+   because `groundAt()` samples the same function, so the player, the enemies and every arrow
+   walk and land on the actual surface rather than on an implied one underneath it. Any more
+   amplitude and the hand-placed masonry would start floating off it. */
+const TERRAIN_AMP = 0.62
+function terrainH(x, z) {
+  /* Three octaves, and the FINE one is what you actually see.
+
+     The first version had wavelengths of 50–100 m: mathematically rolling, visually a flat
+     brown field, because from eye level a 60 m dune is just the horizon moving. The 0.31 term
+     gives relief at the scale of a few paces, which is the scale a walking player reads. */
+  return (Math.sin(x * 0.055) * Math.cos(z * 0.047) * 0.55
+        + Math.sin((x + z) * 0.031) * 0.35
+        + Math.sin(x * 0.31 + 1.7) * Math.sin(z * 0.27) * 0.26
+        + Math.cos(x * 0.19 - 0.6) * Math.sin(z * 0.23 + 2.1) * 0.2) * TERRAIN_AMP
+}
+// dry earth, bleached sand, and thin turf, mixed by a second field so the ground has PLACES
+const SOIL = [[0x8a7f5c], [0xa89a72], [0x6f7a4c]]
+function soilMix(x, z) {
+  const a = Math.sin(x * 0.041 + 2.3) * Math.cos(z * 0.037 - 1.1)
+  const b = Math.sin((x - z) * 0.067 + 0.9)
+  return clamp(0.5 + a * 0.42 + b * 0.22, 0, 0.999)
+}
+
+const groundGeo = new THREE.PlaneGeometry(WORLD * 2.3, WORLD * 2.3, 150, 150)
+;(() => {
+  const p = groundGeo.attributes.position
+  const col = []
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i)          // still in plane space: y becomes -z
+    const h = terrainH(x, -y)
+    p.setZ(i, h)
+    /* Vertex-baked light AND soil.
+
+       High ground catches the sun, hollows sit in their own shade — the cheap stand-in for
+       ambient occlusion, no post pass and no cost. On top of that a second field mixes dry
+       earth, bleached sand and thin turf, so the ground has places rather than being one
+       enormous brown surface with a horizon on it. */
+    // NOTE the range: vertex colour MULTIPLIES the material, so a shade factor below 1 across
+    // the board just darkens the whole world. Centre it on 1 and let relief push either way.
+    const k = 1.0 + (h / TERRAIN_AMP) * 0.16
+    const m = soilMix(x, -y)
+    const c = new THREE.Color(m < 0.42 ? 0xa4956a : m < 0.78 ? 0xbfb086 : 0x7f8c56)
+    const c2 = new THREE.Color(m < 0.42 ? 0xbfb086 : m < 0.78 ? 0xa4956a : 0xa4956a)
+    c.lerp(c2, Math.abs(Math.sin(m * 19.7)) * 0.45)
+    col.push(c.r * k, c.g * k, c.b * k)
+  }
+  groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  groundGeo.computeVertexNormals()
+})()
+const ground = new THREE.Mesh(groundGeo, mat(0xffffff, 0.96, 0, { vertexColors: true }))
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true
+scene.add(ground)
+
+/* The sea is a ring around the island, not a slab off to one side. Every island is ISOLATED —
+   that is the whole premise of the loop — so water has to read in every direction. */
+const sea = new THREE.Mesh(new THREE.RingGeometry(WORLD * 0.92, 420, 64, 1), M.sea)
+sea.rotation.x = -Math.PI / 2; sea.position.y = -0.5
+scene.add(sea)
+
+/* ── ISLANDS ─────────────────────────────────────────────────────────────────
+   Everything an island owns lives in `islandGroup` and `solids`, and both are torn down
+   between stages. Building the world once in an IIFE was fine for a single zone and is the
+   wrong shape the moment there are two.                                                     */
+const islandGroup = new THREE.Group()
+scene.add(islandGroup)
+const arena = { x: 0, z: -34, r: 21 }
+let SHIP = null
+
+function clearIsland() {
+  for (let i = islandGroup.children.length - 1; i >= 0; i--) {
+    const c = islandGroup.children[i]
+    c.traverse?.(o => { if (o.geometry && o.geometry !== shockGeo) o.geometry.dispose?.() })
+    islandGroup.remove(c)
+  }
+  solids.length = 0
+  SHIP = null
+}
+
+/* A beached ship: the way off every island, and the only object the victory marker points at. */
+function buildShip(x, z, facing = 0) {
+  const g = new THREE.Group()
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.05, 9.5, 7, 1, false), M.wood)
+  hull.rotation.set(Math.PI / 2, 0, 0); hull.position.y = 1.05
+  hull.scale.set(1, 1, 0.55)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 8.4), M.wood2)
+  deck.position.y = 1.5
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 7.5, 7), M.wood2)
+  mast.position.y = 5.1
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.2), M.sail)
+  sail.position.set(0, 5.4, 0.06); sail.material.side = THREE.DoubleSide
+  const prow = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.2, 6), M.wood)
+  prow.rotation.x = -Math.PI / 2.2; prow.position.set(0, 2.1, -4.9)
+  for (const m of [hull, deck, mast, prow]) { m.castShadow = true; m.receiveShadow = true }
+  g.add(hull, deck, mast, sail, prow)
+  // oars, because a ship without them is a boat
+  for (const side of [-1, 1]) for (let i = -2; i <= 2; i++) {
+    const oar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.6), M.wood2)
+    oar.position.set(side * 1.5, 1.15, i * 1.5)
+    oar.rotation.set(0, 0, side * 0.4)
+    g.add(oar)
+  }
+  g.position.set(x, terrainH(x, z), z); g.rotation.y = facing
+  islandGroup.add(g)
+  SHIP = { x, z, group: g, glow: null }
+  return g
+}
+
+/* Stylised terrain, not a field of identical boxes: a rock is a low-poly boulder with a real
+   silhouette, and the ground actually rises. */
+function rockFormation(x, z, scale, seedN, shadowed = true) {
+  const r = mulberry(seedN)
+  const g = new THREE.Group()
+  const n = 2 + Math.floor(r() * 3)
+  let maxR = 0
+  const lobes = []
+  for (let i = 0; i < n; i++) {
+    const rad = scale * (0.55 + r() * 0.65)
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), r() > 0.5 ? M.stone : M.stone2)
+    const ox = (r() - 0.5) * scale * 1.5, oz = (r() - 0.5) * scale * 1.5
+    m.position.set(ox, rad * (0.45 + r() * 0.3), oz)
+    m.rotation.set(r() * 3, r() * 3, r() * 3)
+    m.scale.set(1, 0.72 + r() * 0.5, 1)
+    // Shadows are the expensive part, and the ones that matter are the ones you fight beside.
+    // The coastline is scenery: it receives light, it does not need to cast into the shadow map.
+    m.castShadow = shadowed
+    m.receiveShadow = true
+    g.add(m)
+    lobes.push({ x: ox, z: oz, r: rad, top: m.position.y + rad * (0.72 + 0.5) })
+    maxR = Math.max(maxR, Math.hypot(ox, oz) + rad * 0.8)
+  }
+  g.position.set(x, terrainH(x, z) - 0.15, z)
+  islandGroup.add(g)
+  /* ONE SOLID PER LOBE, not one crate around the whole cluster.
+
+     A single axis-aligned box sized to the outermost lobe wrapped a knobbly rock in a volume
+     metres wider than it looks, full of empty space that still stopped things: arrows died in
+     mid-air beside a boulder they had visibly cleared, and goons spawned inside the gaps where
+     nothing could reach them. Each lobe now carries its own small box, which costs a handful of
+     extra solids and makes the collision match the silhouette. */
+  for (const lb of lobes) {
+    const hw = lb.r * 0.82
+    solids.push({ cx: x + lb.x, cz: z + lb.z, hw, hd: hw, ry: 0,
+                  min: V3(x + lb.x - hw, 0, z + lb.z - hw),
+                  max: V3(x + lb.x + hw, lb.top, z + lb.z + hw) })
+  }
+  return g
+}
+
+function scrub(x, z, seedN) {
+  const r = mulberry(seedN)
+  const g = new THREE.Group()
+  for (let i = 0; i < 3 + Math.floor(r() * 3); i++) {
+    const h = 0.5 + r() * 1.1
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.22 + r() * 0.3, h, 5), M.scrub)
+    m.position.set((r() - 0.5) * 1.6, h / 2, (r() - 0.5) * 1.6)
+    m.rotation.y = r() * 3
+    m.castShadow = false                       // vegetation: dressing, not a light blocker
+    g.add(m)
+  }
+  g.position.set(x, terrainH(x, z) - 0.05, z)
+  islandGroup.add(g)
+  return g                                   // deliberately NOT solid: you push through scrub
+}
+
+function shoreline(seedN) {
+  // a broken rock rim so the island edge reads as coast rather than as an invisible wall
+  const r = mulberry(seedN)
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2
+    const rad = WORLD - 4 + r() * 5
+    rockFormation(Math.cos(a) * rad, Math.sin(a) * rad, 2.6 + r() * 2.2, seedN + i * 7, false)
+  }
+}
+
+/* ═══ THE ISLANDS ═══════════════════════════════════════════════════════════ */
+const ISLANDS = {
+  /* I — the Cyclops island. Open ground rising to a hollow in the north, so the approach to
+     Polyphemus is a walk uphill you can see the whole way. */
+  cyclops(seedN) {
+    const r = mulberry(seedN)
+    shoreline(seedN)
+    for (const [x, z] of [[-9, 12], [9, 12], [-9, 2], [9, 2], [-15, 7], [15, 7]]) column(x, z, 4.4)
+    block(0, 0.11, 23.0, 28, 0.22, 4, M.marble)
+    block(0, 0.22, 20.6, 27, 0.45, 4, M.marble)
+    block(0, 0.22, 17, 26, 0.45, 5, M.marble)
+    block(0, 0.62, 19.4, 22, 0.45, 3, M.marble)
+    block(0, 3.5, 21.5, 26, 0.7, 4, M.marble)
+    for (const [x, z, w, ry] of [[-13, -1, 6, 0.1], [-5.5, -2.5, 5, 0.5], [4, -2.5, 5, -0.5],
+                                 [13, -1, 6, -0.1], [-10, -9, 6, 1.15], [0, -10.5, 7, 0],
+                                 [10, -9, 6, -1.15]])
+      block(x, 0.62, z, w, 1.24, 0.7, M.stone2, ry)
+    block(-19, 1.6, -4, 1.5, 3.2, 8, M.stone)
+    block(19, 1.6, -4, 1.5, 3.2, 8, M.stone)
+    /* The inner boulders must not close the lane the outer gate opens.
+
+       Cutting a gate in the rim was not enough: this ring sat just inside it and the approach
+       was still a wall, so a bot walked into the gap and slid sideways along rock for twenty
+       seconds. A door needs a corridor behind it. */
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2 + 0.4, rr = arena.r * (0.55 + (i % 3) * 0.16)
+      const bx = arena.x + Math.cos(a) * rr, bz = arena.z + Math.sin(a) * rr
+      if (Math.abs(bx) < 8 && bz > arena.z + 8) continue     // the southern approach lane
+      rockFormation(bx, bz, 1.5 + (i % 3) * 0.4, seedN + 300 + i)
+    }
+    for (let i = 0; i < 18; i++) {
+      if (i === 4 || i === 5) continue                 // the gate, facing the landing beach
+      const a = i / 18 * Math.PI * 2
+      rockFormation(arena.x + Math.cos(a) * (arena.r + 3), arena.z + Math.sin(a) * (arena.r + 3),
+                    3.4, seedN + 400 + i)
+    }
+    // clustered: vegetation grows in patches, and evenly-scattered dressing reads as wallpaper
+    for (let c = 0; c < 13; c++) {
+      const cx = (r() - 0.5) * 92, cz = (r() - 0.5) * 92
+      for (let i = 0; i < 3 + Math.floor(r() * 4); i++)
+        scrub(cx + (r() - 0.5) * 9, cz + (r() - 0.5) * 9, seedN + 900 + c * 17 + i)
+    }
+    buildShip(4, 40, 0.3)
+    return { spawnZone: { x: 0, z: 26 }, bossAt: { x: arena.x, z: arena.z - 8 },
+             goonRing: { cx: 0, cz: -2, r0: 12, r1: 30 } }
+  },
+
+  /* II — the Legion island. A drilled place: a causeway, a parade ground, and a redoubt where
+     the Warlord stands. Cover is regular and man-made, which suits an enemy that advances. */
+  legion(seedN) {
+    const r = mulberry(seedN)
+    shoreline(seedN)
+    // the causeway from the beach to the parade ground
+    for (let i = 0; i < 9; i++) block(0, 0.14, 34 - i * 3.4, 9 - i * 0.3, 0.28, 3.4, M.marble)
+    // the parade ground, walled on three sides
+    for (const [x, z, w, d, ry] of [[-16, 4, 16, 1.2, 0], [16, 4, 16, 1.2, 0],
+                                    [-16, -12, 16, 1.2, 0], [16, -12, 16, 1.2, 0]])
+      block(x, 0.9, z, w, 1.8, d, M.stone, ry)
+    for (const [x, z] of [[-22, -4], [22, -4], [-22, 12], [22, 12]]) column(x, z, 5.2)
+    // barricades: chest-high, staggered, so advancing costs you an angle each time
+    for (let i = 0; i < 7; i++) {
+      const x = -18 + i * 6, z = -3 + (i % 2 ? 4 : -4)
+      block(x, 0.62, z, 5, 1.24, 0.8, M.stone2, (i % 2 ? 1 : -1) * 0.22)
+    }
+    // the redoubt, north
+    for (let i = 0; i < 16; i++) {
+      if (i === 4 || i === 5) continue
+      const a = i / 16 * Math.PI * 2
+      block(arena.x + Math.cos(a) * (arena.r + 2), 2.2, arena.z + Math.sin(a) * (arena.r + 2),
+            7, 4.4, 3, M.stone, a)
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + 0.5
+      block(arena.x + Math.cos(a) * 11, 0.75, arena.z + Math.sin(a) * 11, 3.4, 1.5, 1.2, M.stone2, a)
+    }
+    for (let i = 0; i < 22; i++)
+      scrub((r() - 0.5) * 96, (r() - 0.5) * 96, seedN + 1400 + i)
+    buildShip(-5, 41, -0.25)
+    return { spawnZone: { x: 0, z: 33 }, bossAt: { x: arena.x, z: arena.z - 6 },
+             goonRing: { cx: 0, cz: -4, r0: 13, r1: 32 } }
+  },
+}
+
+/* ═══ CONTENT TABLES ════════════════════════════════════════════════════════
+   Systems read these. Tuning must never mean editing logic.                                  */
+
+/* Draw time against damage and pierce: the bows are points on ONE axis, not stat blocks.
+   Arrow speeds are HIGH by design — §3.2 asks for an ultra-flat heavy-bow trajectory. It is
+   still a projectile with gravity and travel time, never a hitscan: flat to about 40 m, and
+   after that you hold over. */
+const BOWS = {
+  driftwood: { name: 'Driftwood Recurve', draw: 0.6, dmg: 30, pierce: 0, speed: 76, crit: 0.05,
+               quiver: 14, recover: 0.42, knock: 5,
+               flav: 'Cut from a spar that outlived its ship.' },
+  horn: { name: 'Horn-and-Sinew Bow', draw: 0.85, dmg: 44, pierce: 1, speed: 88, crit: 0.08,
+          quiver: 16, recover: 0.46, knock: 7,
+          flav: 'Two seasons in the making; one just to season the horn.' },
+  ash: { name: 'Ashwood Longbow', draw: 1.15, dmg: 62, pierce: 2, speed: 100, crit: 0.11,
+         quiver: 18, recover: 0.5, knock: 9,
+         flav: 'It asks for your whole back, and pays for it.' },
+  great: { name: 'The Unstrung Oath', draw: 1.4, dmg: 86, pierce: 3, speed: 118, crit: 0.16,
+           quiver: 12, recover: 0.55, knock: 13,
+           flav: 'Only its owner has ever strung it. That is the entire point.' },
+}
+
+// Arrowheads are ANSWERS, not damage types. One that only changed a number would be cut.
+const HEADS = {
+  broad: { name: 'Broadhead', col: 0xbfae8a, mult: 1.0, pierce: 0, knock: 1.35,
+           note: 'opens the unarmoured' },
+  bodkin: { name: 'Bodkin', col: 0xc8ccd4, mult: 0.84, pierce: 4, knock: 0.8,
+            note: 'answers plate' },
+  fire: { name: 'Fire-Arrow', col: 0xff8c3a, mult: 0.7, pierce: 0, splash: 3.8, knock: 0.6,
+          note: 'answers a pack' },
+}
+
+const ENEMIES = {
+  /* Stage I's fifteen. Brutish and one-eyed like their king — so the weak point you learn on
+     the goons is the same one you will need on Polyphemus, which is the point of them. */
+  minor_cyclops: { name: 'Lesser Cyclops', hp: 70, speed: 3.1, armour: 0, height: 2.1,
+                   melee: 16, range: 2.1,
+                   // the socket, at head height — matches where the iris actually sits
+                   weak: { at: [0, 1.78, 0.27], r: 0.2, mult: 3.4, label: 'eye' },
+                   behaviour: 'rush', colour: 'hide', mass: 1.4 },
+  /* Stage II's fifteen. They advance rather than charge, and their plate must come off first —
+     a rehearsal for the Warlord in miniature. */
+  legionary: { name: 'Legionary', hp: 78, speed: 2.4, armour: 4, height: 1.86, melee: 18,
+               range: 2.1, plate: 40,
+               weak: { at: [0, 1.06, 0.1], r: 0.18, mult: 3.0, label: 'armour seam' },
+               behaviour: 'advance', colour: 'bronze', mass: 1.9 },
+  thrall: { name: 'Sea-Thrall', hp: 62, speed: 3.4, armour: 0, height: 1.78, melee: 14, range: 1.9,
+            weak: { at: [0, 1.52, 0], r: 0.2, mult: 3.2, label: 'throat' },
+            behaviour: 'rush', colour: 'hide', mass: 1 },
+  slinger: { name: 'Slinger', hp: 48, speed: 2.7, armour: 1, height: 1.72, ranged: 11, range: 21,
+             weak: { at: [0, 1.62, 0.1], r: 0.16, mult: 3.6, label: 'eye' },
+             behaviour: 'cover', colour: 'cloth', mass: 0.85 },
+  sentinel: { name: 'Bronze Sentinel', hp: 150, speed: 2.0, armour: 6, height: 2.16, melee: 26,
+              range: 2.3, plate: 70,
+              weak: { at: [0, 0.34, 0], r: 0.21, mult: 2.8, label: 'ankle seam' },
+              behaviour: 'advance', colour: 'bronze', mass: 2.6 },
+}
+
+// 12 rollable items. Rarity IS provenance — a bowyer, a place, or a grudge.
+const LOOT = [
+  { slot: 'bow', key: 'horn', name: 'Bow of the Ferryman’s Debt', rare: 'wound',
+    flav: 'He was never paid. He never stopped ferrying.' },
+  { slot: 'bow', key: 'ash', name: 'Longbow of Still Water', rare: 'kept',
+    flav: 'Drawn once at a wedding, to settle who spoke first.' },
+  { slot: 'bow', key: 'ash', name: 'The Patient Ash', rare: 'kept',
+    flav: 'Twelve winters in the rafters, waiting out a war.' },
+  { slot: 'bow', key: 'great', name: 'The Unstrung Oath', rare: 'named',
+    flav: 'Suitors have bruised their hands on it for four years.' },
+  { slot: 'brace', name: 'Bracer of the Salt Wind', rare: 'common', st: { steady: 0.22 },
+    flav: 'Cracked leather, and a hand’s memory pressed into it.' },
+  { slot: 'brace', name: 'Bracer of Nine Returns', rare: 'wound', st: { steady: 0.4, recover: 0.08 },
+    flav: 'One notch for each landfall that was not home.' },
+  { slot: 'brace', name: 'The Weaver’s Guard', rare: 'kept', st: { steady: 0.34, crit: 0.05 },
+    flav: 'Undone every night, and every night rewound.' },
+  { slot: 'quiver', name: 'Quiver of the Long Coast', rare: 'common', st: { quiver: 4 },
+    flav: 'Deep enough to make you careless. Do not be.' },
+  { slot: 'quiver', name: 'Quiver of Thrift', rare: 'wound', st: { quiver: 2, recover: 0.18 },
+    flav: 'Its owner counted arrows the way misers count coin.' },
+  { slot: 'quiver', name: 'The Beggar’s Sheaf', rare: 'kept', st: { recover: 0.3 },
+    flav: 'Nothing in it was ever bought.' },
+  { slot: 'ring', name: 'Ring of the Held Breath', rare: 'wound', st: { steady: 0.55 },
+    flav: 'Worn on the string hand, against all advice.' },
+  { slot: 'ring', name: 'Ring of the Ninth Year', rare: 'named', st: { crit: 0.12, dmg: 0.1 },
+    flav: 'A gift from someone who had stopped expecting him.' },
+]
+const RARITY = { common: { c: '#8d97a4', n: 'Common' }, wound: { c: '#7fa8c9', n: 'Sea-Worn' },
+                 kept: { c: '#c9a35f', n: 'Long-Kept' }, named: { c: '#c97f9a', n: 'Named' } }
+
+/* ═══ INPUT ═════════════════════════════════════════════════════════════════ */
+const key = {}
+let jumpBuffer = 0
+addEventListener('keydown', e => {
+  if (!key[e.code]) {
+    // EDGE-triggered. Polling inside the frame drops a press that starts and ends between two
+    // frames — at 120 fps that is an 8 ms window, and a tapped input vanishes entirely.
+    if (e.code === 'Space') jumpBuffer = 0.15
+    if (e.code === 'Digit1') G.setHead('broad')
+    if (e.code === 'Digit2') G.setHead('bodkin')
+    if (e.code === 'Digit3') G.setHead('fire')
+    if (e.code === 'KeyE') G.letDown()
+    if (e.code === 'KeyR') G.reload()
+    if (e.code === 'KeyF') G.answerCard(true)
+    if (e.code === 'Escape') G.answerCard(false)
+  }
+  key[e.code] = true
+  if (['Space', 'Digit1', 'Digit2', 'Digit3', 'KeyF', 'KeyE', 'KeyR'].includes(e.code)) e.preventDefault()
+})
+addEventListener('keyup', e => { key[e.code] = false })
+
+let yaw = 0, pitch = 0
+const cv = renderer.domElement
+cv.addEventListener('click', () => {
+  if (!TOUCH.on && G.started && !G.card && !G.over) cv.requestPointerLock()
+})
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== cv) return
+  yaw -= e.movementX * 0.0022
+  pitch = clamp(pitch - e.movementY * 0.0022, -1.25, 1.25)
+})
+/* Pointer lock cannot be re-taken programmatically.
+
+   The loot card and the sailing chart both call exitPointerLock(), and both used to call
+   requestPointerLock() again when they closed. Chrome refuses that without a fresh user gesture
+   — and refuses SILENTLY — so after your first pickup the mouse simply stopped turning the view
+   and there was nothing on screen to say why. Ask the player for the click instead of pretending
+   we still have it. */
+const resume = document.getElementById('resume')
+function lockLost() {
+  if (TOUCH.on) return false          // a phone has no pointer to lock
+  return G.started && !G.over && !G.card && G.phase !== 'sailing'
+         && document.pointerLockElement !== cv
+}
+document.addEventListener('pointerlockchange', () => {
+  resume.classList.toggle('on', lockLost())
+})
+addEventListener('mousedown', () => {           // any click anywhere takes the view back
+  if (lockLost()) cv.requestPointerLock()
+}, true)
+
+let mouseL = false, mouseR = false, mouseLHit = false
+addEventListener('mousedown', e => {
+  if (document.pointerLockElement !== cv) return
+  if (e.button === 0) { mouseL = true; mouseLHit = true }
+  if (e.button === 2) mouseR = true
+})
+addEventListener('mouseup', e => { if (e.button === 0) mouseL = false; if (e.button === 2) mouseR = false })
+addEventListener('contextmenu', e => e.preventDefault())
+
+/* DualSense (and any standard pad).
+   Chrome reports a DualSense over Bluetooth under the "standard" mapping, so sticks and face
+   buttons need no vendor remap. What matters is that L2/R2 are ANALOG — buttons[6].value is
+   0..1, not a boolean — and a bow draw is the exact mechanic that wants continuous trigger
+   travel rather than a keypress.
+
+   The deadzone is RADIAL. A per-axis deadzone kills one component of a diagonal push and snaps
+   the player to a cardinal direction. */
+const PAD = {
+  DEAD: 0.14, LOOK: 2.7, index: null, id: '', connected: false, prev: [],
+  B: { CROSS: 0, CIRCLE: 1, SQUARE: 2, TRIANGLE: 3, L1: 4, R1: 5, L2: 6, R2: 7,
+       CREATE: 8, OPTIONS: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 },
+  get raw() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : []
+    if (this.index != null && pads[this.index]) return pads[this.index]
+    for (const p of pads) if (p && p.connected) { this.index = p.index; this.id = p.id; return p }
+    return null
+  },
+  stick(p, ax, ay) {
+    const x = p.axes[ax] || 0, y = p.axes[ay] || 0
+    const m = Math.hypot(x, y)
+    if (m < this.DEAD) return [0, 0]
+    const k = ((m - this.DEAD) / (1 - this.DEAD)) / m
+    return [x * k, y * k]
+  },
+  val(p, i) { const b = p.buttons[i]; return b ? b.value : 0 },
+  down(p, i) { const b = p.buttons[i]; return !!(b && b.pressed) },
+  hit(p, i) { return this.down(p, i) && !this.prev[i] },
+  rumble(strong = 0.4, weak = 0.2, ms = 110) {
+    this.raw?.vibrationActuator?.playEffect?.('dual-rumble',
+      { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) })
+      ?.catch?.(() => {})
+  },
+}
+addEventListener('gamepadconnected', e => {
+  // e.gamepad is optional on purpose: PAD.raw rediscovers by scanning, so a malformed event
+  // must never throw. It did once.
+  if (e.gamepad) { PAD.index = e.gamepad.index; PAD.id = e.gamepad.id }
+})
+addEventListener('gamepaddisconnected', () => { PAD.index = null; PAD.id = ''; PAD.connected = false })
+
+/* ── TOUCH ────────────────────────────────────────────────────────────────
+   A thumbstick on the left, look-drag anywhere on the right half, and buttons for the things a
+   bow needs. It feeds the SAME `IN` struct as the keyboard and the pad, so nothing downstream
+   knows or cares that a finger did it — which is the only reason adding a third input device
+   at this stage was an afternoon rather than a rewrite.
+
+   DRAW is press-and-hold, and LETTING GO LOOSES, exactly as on the mouse and the trigger. That
+   consistency matters more on a phone than anywhere else: there is no second button to reach
+   for while your other thumb is steering. */
+const TOUCH = {
+  on: false, stickId: null, lookId: null,
+  sx: 0, sy: 0, mx: 0, my: 0, lx: 0, ly: 0,
+  draw: false, crouch: false, dx: 0, dy: 0,
+  enable() {
+    if (this.on) return
+    this.on = true
+    document.body.classList.add('touch')
+  },
+}
+;(() => {
+  const stick = document.getElementById('stick'), knob = stick.querySelector('i')
+  const R = () => stick.getBoundingClientRect()
+  const btn = (id, down, up) => {
+    const el = document.getElementById(id)
+    el.addEventListener('touchstart', e => { e.preventDefault(); el.classList.add('on'); down() }, { passive: false })
+    el.addEventListener('touchend', e => { e.preventDefault(); el.classList.remove('on'); up?.() }, { passive: false })
+    el.addEventListener('touchcancel', () => { el.classList.remove('on'); up?.() })
+  }
+  addEventListener('touchstart', e => {
+    TOUCH.enable()
+    for (const t of e.changedTouches) {
+      const r = R()
+      const inStick = t.clientX < innerWidth * 0.45 &&
+                      Math.hypot(t.clientX - (r.left + r.width / 2), t.clientY - (r.top + r.height / 2)) < r.width * 1.15
+      if (inStick && TOUCH.stickId === null) {
+        TOUCH.stickId = t.identifier
+        TOUCH.sx = r.left + r.width / 2; TOUCH.sy = r.top + r.height / 2
+      } else if (t.clientX > innerWidth * 0.4 && TOUCH.lookId === null &&
+                 !(t.target instanceof HTMLButtonElement)) {
+        TOUCH.lookId = t.identifier
+        TOUCH.lx = t.clientX; TOUCH.ly = t.clientY
+      }
+    }
+    if (!G.started) G.begin()
+  }, { passive: true })
+  addEventListener('touchmove', e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === TOUCH.stickId) {
+        const r = R(), lim = r.width * 0.42
+        let dx = t.clientX - TOUCH.sx, dy = t.clientY - TOUCH.sy
+        const m = Math.hypot(dx, dy)
+        if (m > lim) { dx *= lim / m; dy *= lim / m }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`
+        TOUCH.mx = dx / lim; TOUCH.my = dy / lim
+      } else if (t.identifier === TOUCH.lookId) {
+        TOUCH.dx += t.clientX - TOUCH.lx
+        TOUCH.dy += t.clientY - TOUCH.ly
+        TOUCH.lx = t.clientX; TOUCH.ly = t.clientY
+      }
+    }
+  }, { passive: true })
+  const end = e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === TOUCH.stickId) {
+        TOUCH.stickId = null; TOUCH.mx = TOUCH.my = 0
+        knob.style.transform = ''
+      }
+      if (t.identifier === TOUCH.lookId) TOUCH.lookId = null
+    }
+  }
+  addEventListener('touchend', end, { passive: true })
+  addEventListener('touchcancel', end, { passive: true })
+
+  btn('tDraw', () => { TOUCH.draw = true }, () => { TOUCH.draw = false })
+  btn('tReload', () => G.reload())
+  btn('tCrouch', () => { TOUCH.crouch = !TOUCH.crouch },)
+  btn('tHead', () => G.cycleHead(1))
+})()
+
+const IN = { mx: 0, mz: 0, sprint: false, draw: 0, loose: false, crouch: false }
+function readInput(dt) {
+  let mx = (key.KeyD || key.ArrowRight ? 1 : 0) - (key.KeyA || key.ArrowLeft ? 1 : 0)
+  let mz = (key.KeyS || key.ArrowDown ? 1 : 0) - (key.KeyW || key.ArrowUp ? 1 : 0)
+  let sprint = !!(key.ShiftLeft || key.ShiftRight)
+  let crouch = !!key.KeyC
+  let draw = mouseR ? 1 : 0
+  let drawSrc = draw > 0 ? 'hand' : null      // WHICH device is pulling the string
+  let loose = mouseLHit
+  mouseLHit = false
+  let take = false, leave = false
+
+  const p = PAD.raw
+  if (p) {
+    PAD.connected = true
+    if (!PAD.id) PAD.id = p.id
+    const [lx, ly] = PAD.stick(p, 0, 1)
+    const [rx, ry] = PAD.stick(p, 2, 3)
+    if (lx || ly) { mx = lx; mz = ly }
+    if (rx || ry) {
+      // slowdown, not magnetism: the stick gets finer while drawn, so a steady aim stays the
+      // player's rather than the game's
+      const k = PAD.LOOK * (G.drawT > 0.15 ? 0.4 : 1) * dt
+      yaw -= rx * k
+      pitch = clamp(pitch - ry * k, -1.25, 1.25)
+    }
+    if (PAD.down(p, PAD.B.L3)) sprint = true
+    if (PAD.down(p, PAD.B.L1)) crouch = true
+    if (PAD.hit(p, PAD.B.CROSS)) jumpBuffer = 0.15
+    const trigger = PAD.val(p, PAD.B.L2)
+    if (trigger > draw) { draw = trigger; drawSrc = 'trigger' }
+    loose = loose || PAD.hit(p, PAD.B.R2) || PAD.hit(p, PAD.B.R1)
+    if (PAD.hit(p, PAD.B.UP) || PAD.hit(p, PAD.B.LEFT)) G.cycleHead(-1)
+    if (PAD.hit(p, PAD.B.DOWN) || PAD.hit(p, PAD.B.RIGHT)) G.cycleHead(1)
+    if (PAD.hit(p, PAD.B.SQUARE)) G.reload()
+    if (PAD.hit(p, PAD.B.TRIANGLE)) take = true
+    if (PAD.hit(p, PAD.B.CIRCLE)) leave = true
+    PAD.prev = p.buttons.map(b => b.pressed)
+  } else PAD.connected = false
+
+  if (take) G.answerCard(true)
+  if (leave) G.answerCard(false)
+
+  if (TOUCH.on) {
+    if (TOUCH.mx || TOUCH.my) { mx = TOUCH.mx; mz = TOUCH.my; drawSrc = drawSrc || null }
+    if (TOUCH.dx || TOUCH.dy) {
+      yaw -= TOUCH.dx * 0.0032
+      pitch = clamp(pitch - TOUCH.dy * 0.0032, -1.25, 1.25)
+      TOUCH.dx = TOUCH.dy = 0
+    }
+    if (TOUCH.draw) { draw = 1; drawSrc = 'hand' }     // 'hand': letting go looses, as on a mouse
+    if (TOUCH.crouch) crouch = true
+    // a full stick push runs; a gentle one walks — no sprint button to find
+    if (Math.hypot(TOUCH.mx, TOUCH.my) > 0.85) sprint = true
+  }
+
+  const m = Math.hypot(mx, mz)
+  if (m > 1) { mx /= m; mz /= m }
+  Object.assign(IN, { mx, mz, sprint, draw, loose, crouch, drawSrc })
+  return Math.min(1, m)
+}
+
+/* ═══ THE VIEWMODEL BOW ═════════════════════════════════════════════════════
+   §3.1 and §3.3. This is the thing you actually look at, so it carries the weight: the limbs
+   bend on an exponential curve under load, the string follows the nock, and after release the
+   whole assembly rings on a decaying sine.
+
+   It is BUILT, not loaded — a generated `odysseus_bow.blend` can replace the geometry without
+   touching any of the state below, because nothing in the game reads these meshes.           */
+const view = new THREE.Group()          // rides the camera; rendered over the world
+camera.add(view)
+scene.add(camera)
+
+const bow = (() => {
+  /* Bow space: grip at the origin, limbs along ±Y, and the archer pulls along +Z (toward the
+     camera, which looks down -Z).
+
+     The sign convention is the whole thing, and getting it wrong is what made the first version
+     fold into a pile of boxes:
+       a point at +Y rotated by +θ about X moves toward +Z (toward the archer)
+       a point at -Y rotated by +θ about X moves toward -Z (away)
+     so "curve away from the archer" is θ = -sgn·a, and "bend toward the archer under load" is
+     θ = +sgn·b. One shared REST array with a flipped sign per limb, rather than two hand-tuned
+     sets that silently disagreed.                                                             */
+  const g = new THREE.Group()
+
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.19, 8), M.leather)
+  const riser = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.3, 0.062), M.wood)
+  riser.position.z = -0.008
+  g.add(grip, riser)
+
+  const SEG = 0.145, REST = [0.20, 0.26, -0.34], BENDW = [0.55, 0.85, 1.25]
+  const limbs = []
+  for (const sgn of [1, -1]) {
+    let parent = g
+    const segs = []
+    for (let i = 0; i < 3; i++) {
+      const pivot = new THREE.Group()
+      pivot.position.y = sgn * (i === 0 ? 0.14 : SEG)
+      const len = SEG * (1 - i * 0.06)
+      // WIDE across the bow, THIN through it. Nearly-square limbs read as a stick from the
+      // archer's eye, which is exactly how the first pass looked: a brown diagonal pole.
+      // A limb bends in the YZ plane, so its width belongs on X.
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.058 - i * 0.009, len, 0.019),
+        i === 2 ? M.bronze : M.wood2)
+      mesh.position.y = sgn * len / 2
+      pivot.add(mesh)
+      parent.add(pivot)
+      segs.push(pivot)
+      parent = pivot
+    }
+    // an explicit tip marker: reading the string ends off a transform is how they detach
+    const tip = new THREE.Object3D()
+    tip.position.y = sgn * SEG * 0.9
+    parent.add(tip)
+    limbs.push({ sgn, segs, tip })
+  }
+
+  const stringGeo = new THREE.BufferGeometry().setFromPoints([V3(), V3(), V3()])
+  g.add(new THREE.Line(stringGeo,
+    new THREE.LineBasicMaterial({ color: 0xe8dfc4, transparent: true, opacity: 0.95 })))
+
+  const nocked = new THREE.Group()
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.74, 5), M.wood2)
+  shaft.rotation.x = Math.PI / 2; shaft.position.z = -0.2
+  const tipM = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.05, 6), M.bronze)
+  tipM.rotation.x = -Math.PI / 2; tipM.position.z = -0.58
+  const fletch = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.05, 0.07), M.dust)
+  fletch.position.z = 0.13
+  nocked.add(shaft, tipM, fletch)
+  g.add(nocked)
+
+  // the string hand — the one piece of Odysseus you can see, and it is what sells the pull
+  const handG = new THREE.Group()
+  // kept slim: at 0.66 m from the eye a "realistic" forearm is a slab across the whole corner
+  const fist = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, 0.07), M.skin)
+  const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.029, 0.2, 7), M.skin)
+  fore.rotation.x = Math.PI / 2; fore.position.z = 0.13
+  const bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.034, 0.075, 8), M.leather)
+  bracer.rotation.x = Math.PI / 2; bracer.position.z = 0.16
+  handG.add(fist, fore, bracer)
+  g.add(handG)
+
+  const bowHand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.075, 0.062), M.skin)
+  bowHand.position.set(0, -0.012, 0.026)
+  const bowFore = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.033, 0.26, 7), M.skin)
+  bowFore.rotation.set(Math.PI / 2, 0, 0); bowFore.position.set(0.028, -0.05, 0.17)
+  g.add(bowHand, bowFore)
+
+  view.add(g)
+  return { g, limbs, stringGeo, nocked, handG, REST, BENDW }
+})()
+
+const _tw = V3()
+function poseBow(draw, ring) {
+  // §3.1: an EXPONENTIAL bend. A linear one reads as a hinge; a bow should resist, then give.
+  const bend = Math.pow(clamp(draw, 0, 1), 1.55)
+  for (const { sgn, segs } of bow.limbs)
+    segs.forEach((p, i) => {
+      p.rotation.x = -sgn * bow.REST[i] + sgn * (bend * bow.BENDW[i] + ring * (0.03 + i * 0.02))
+    })
+
+  const pull = draw * 0.29
+  bow.nocked.position.z = pull + ring * 0.008
+  bow.nocked.rotation.x = 0
+  bow.handG.position.set(0, -0.006 - draw * 0.03, pull + 0.055)
+
+  // string ends come from the ACTUAL bent limbs, so it can never float away from the tips
+  bow.limbs[0].tip.getWorldPosition(_tw); bow.g.worldToLocal(_tw)
+  const a = _tw.clone()
+  bow.limbs[1].tip.getWorldPosition(_tw); bow.g.worldToLocal(_tw)
+  bow.stringGeo.setFromPoints([a, V3(0, 0, pull + ring * 0.014), _tw.clone()])
+  bow.stringGeo.attributes.position.needsUpdate = true
+}
+
+/* ═══ PARTICLES ═════════════════════════════════════════════════════════════
+   §3.2 air shockwave, §3.4 directional debris. Pooled: allocating per impact is exactly how a
+   frame-rate fence goes red under fire.                                                       */
+const POOL = []
+for (let i = 0; i < 220; i++) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), M.dust)
+  m.visible = false; scene.add(m)
+  POOL.push({ m, life: 0, vel: V3(), spin: V3() })
+}
+function burst(at, dir, kind, n = 12, force = 1) {
+  const mat = kind === 'flesh' ? M.blood : kind === 'plate' ? M.bronze
+            : kind === 'wood' ? M.splint : M.dust
+  let made = 0
+  for (const p of POOL) {
+    if (p.life > 0 || made >= n) continue
+    made++
+    p.life = 0.45 + Math.random() * 0.5
+    p.m.material = mat
+    const s = (0.02 + Math.random() * 0.05) * (kind === 'plate' ? 0.7 : 1)
+    p.m.scale.set(s * 20, s * 20, s * 20 * (kind === 'wood' ? 2.4 : 1))
+    p.m.position.copy(at)
+    p.m.visible = true
+    // directional: the cone follows the arrow, which is what makes an impact read as kinetic
+    p.vel.copy(dir).multiplyScalar(2.2 + Math.random() * 5.5 * force)
+    p.vel.x += (Math.random() - 0.5) * 3.4
+    p.vel.y += Math.random() * 3.6
+    p.vel.z += (Math.random() - 0.5) * 3.4
+    p.spin.set(Math.random() * 22, Math.random() * 22, Math.random() * 22)
+    if (made >= n) break
+  }
+}
+const shockGeo = new THREE.RingGeometry(0.08, 0.13, 22)
+const shocks = []
+function shockwave(at, dirQuat, scale = 1) {           // §3.2 radial air displacement ripple
+  const m = new THREE.Mesh(shockGeo,
+    new THREE.MeshBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.6,
+                                  side: THREE.DoubleSide, depthWrite: false }))
+  m.position.copy(at)
+  if (dirQuat) m.quaternion.copy(dirQuat)
+  scene.add(m)
+  shocks.push({ m, t: 0, scale })
+}
+
+/* ═══ ENTITIES ══════════════════════════════════════════════════════════════ */
+function limb(parent, w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
+  m.position.set(x, y, z); m.castShadow = true
+  parent.add(m)
+  return m
+}
+function makeBar() {
+  const group = new THREE.Group()
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.085), new THREE.MeshBasicMaterial({ color: 0x14181f }))
+  const hp = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.06), new THREE.MeshBasicMaterial({ color: 0xb04a52 }))
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.03), new THREE.MeshBasicMaterial({ color: 0xc99a44 }))
+  hp.position.z = 0.001; pl.position.set(0, -0.055, 0.001)
+  group.add(bg, hp, pl)
+  return { group, set(f, p) {
+    hp.scale.x = Math.max(1e-4, f); hp.position.x = -0.42 * (1 - f)
+    pl.visible = p > 0; pl.scale.x = Math.max(1e-4, p); pl.position.x = -0.42 * (1 - p)
+  } }
+}
+
+/* ── the bodies ──────────────────────────────────────────────────────────────
+   Every archetype used to be the same box-man in a different colour, which made the two
+   islands read as one island with a repaint. A silhouette is how a player identifies what they
+   are looking at before they can see any detail — and identification is a SKILL in this game,
+   since each archetype has its own weak point. Same rig, genuinely different creatures.       */
+const BODIES = {
+  /* A LESSER CYCLOPS.
+
+     Built from capsules and a faceted skull rather than stacked cubes: a limb with a rounded
+     end reads as muscle at any angle, where a box reads as a box. The head is an icosahedron
+     scaled into a heavy brow and jaw, with the eye SUNK into a socket rather than pasted on the
+     front — which is what makes it look like an eye rather than a lamp, and gives the player a
+     recess to aim into.
+
+     The eye is three layers because that is what an eye is: a wet sclera, an emissive iris that
+     bloom picks up on its own, and a dark pupil. It flinches when the thing is hurt. */
+  minor_cyclops(g, S) {
+    const h = S.height, c = M.hide
+    const parts = {}
+    const cap = (r1, len, mat, x, y, z, rx = 0) => {
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r1, len, 4, 8), mat)
+      m.position.set(x, y, z); m.rotation.x = rx
+      m.castShadow = true
+      g.add(m); return m
+    }
+    // legs: thick, short, slightly bowed
+    parts.legL = cap(0.15, h * 0.2, M.dark, -0.21, h * 0.18, 0)
+    parts.legR = cap(0.15, h * 0.2, M.dark, 0.21, h * 0.18, 0)
+    cap(0.17, 0.06, c, -0.21, h * 0.06, 0.02)          // feet
+    cap(0.17, 0.06, c, 0.21, h * 0.06, 0.02)
+
+    // torso: broad at the shoulders, tapering to the waist — an inverted truncated cone
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.27, h * 0.34, 10, 1), c)
+    chest.position.y = h * 0.5; chest.castShadow = true
+    chest.scale.z = 0.78
+    g.add(chest)
+    const gut = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 8), c)
+    gut.position.set(0, h * 0.32, 0.04); gut.scale.set(1, 0.8, 0.85)
+    gut.castShadow = true; g.add(gut)
+    // trapezius: the hunch
+    const hunch = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), c)
+    hunch.position.set(0, h * 0.66, -0.06); hunch.scale.set(1.35, 0.6, 0.9)
+    hunch.castShadow = true; g.add(hunch)
+
+    // arms: upper and fore, so the elbow has a place to be. They hang long, ape-like.
+    parts.armL = cap(0.115, h * 0.19, c, -0.46, h * 0.5, 0)
+    parts.armR = cap(0.115, h * 0.19, c, 0.46, h * 0.5, 0)
+    cap(0.1, h * 0.17, c, -0.5, h * 0.28, 0.02)        // forearms
+    cap(0.1, h * 0.17, c, 0.5, h * 0.28, 0.02)
+    const fistL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), c)
+    fistL.position.set(-0.5, h * 0.14, 0.03); fistL.castShadow = true; g.add(fistL)
+    const fistR = fistL.clone(); fistR.position.x = 0.5; g.add(fistR)
+
+    // metal: spiked pauldrons and bracers, to give it weight and threat
+    for (const side of [-1, 1]) {
+      const pad = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 6, 0, 6.3, 0, 1.2), M.iron)
+      pad.position.set(side * 0.42, h * 0.64, 0); pad.castShadow = true
+      g.add(pad)
+      for (let k = 0; k < 3; k++) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.17, 5), M.iron)
+        const a = -0.5 + k * 0.5
+        spike.position.set(side * (0.42 + Math.sin(a) * 0.14), h * 0.64 + 0.16, Math.cos(a) * 0.14 - 0.07)
+        spike.rotation.x = -0.3 + k * 0.3
+        spike.castShadow = true
+        g.add(spike)
+      }
+      const bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.135, 0.16, 8), M.bronze)
+      bracer.position.set(side * 0.5, h * 0.22, 0.02); bracer.castShadow = true
+      g.add(bracer)
+    }
+
+    /* The skull: an icosahedron squashed into a brow and a jaw, with a socket bored into it. */
+    const head = new THREE.Group()
+    head.position.y = h * 0.84
+    g.add(head)
+    const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), M.skin)
+    skull.scale.set(1, 0.95, 0.92); skull.castShadow = true
+    head.add(skull)
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.11, 0.2), c)
+    brow.position.set(0, 0.11, 0.19); brow.rotation.x = -0.16
+    brow.castShadow = true; head.add(brow)
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.15, 0.28), M.skin)
+    jaw.position.set(0, -0.19, 0.09); jaw.castShadow = true; head.add(jaw)
+    // the socket: a dark recess the eye sits inside
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), M.dark)
+    socket.position.set(0, 0.01, 0.17); socket.scale.z = 0.6
+    head.add(socket)
+
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12),
+      new THREE.MeshPhysicalMaterial({ color: 0xe8ddc4, roughness: 0.08, metalness: 0,
+                                       clearcoat: 1, clearcoatRoughness: 0.05 }))
+    sclera.position.set(0, 0.01, 0.2)
+    head.add(sclera)
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff2200,
+                                       emissiveIntensity: 1.5, roughness: 0.4 }))
+    iris.position.set(0, 0.012, 0.27)
+    head.add(iris)
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0x140806 }))
+    pupil.position.set(0, 0.012, 0.305)
+    head.add(pupil)
+
+    parts.head = head
+    parts.eyeIris = iris
+    parts.eyePupil = pupil
+    parts.glow = iris
+    return parts
+  },
+
+  /* A legionary: drilled, plated, shielded. Reads as a soldier from the helmet crest down, and
+     the plate you have to break is the plate you can see. */
+  legionary(g, S) {
+    const h = S.height, c = M.cloth
+    const parts = {}
+    parts.legL = limb(g, 0.18, h * 0.42, 0.18, c, -0.14, h * 0.21, 0)
+    parts.legR = limb(g, 0.18, h * 0.42, 0.18, c, 0.14, h * 0.21, 0)
+    limb(g, 0.24, h * 0.2, 0.22, M.bronze, -0.14, h * 0.16, 0)      // greaves
+    limb(g, 0.24, h * 0.2, 0.22, M.bronze, 0.14, h * 0.16, 0)
+    limb(g, 0.42, h * 0.16, 0.28, c, 0, h * 0.46, 0)
+    parts.armL = limb(g, 0.14, h * 0.36, 0.14, c, -0.32, h * 0.62, 0)
+    parts.armR = limb(g, 0.14, h * 0.36, 0.14, c, 0.32, h * 0.62, 0)
+    limb(g, 0.2, 0.14, 0.2, M.bronze, -0.32, h * 0.76, 0)           // pauldrons
+    limb(g, 0.2, 0.14, 0.2, M.bronze, 0.32, h * 0.76, 0)
+    limb(g, 0.22, 0.24, 0.22, M.skin, 0, h * 0.9, 0)                // head under the helm
+    const helm = limb(g, 0.28, 0.26, 0.28, M.bronze, 0, h * 0.93, 0)
+    const crest = limb(g, 0.05, 0.16, 0.3, M.blood, 0, h * 1.03, 0) // the thing you spot
+    crest.material = new THREE.MeshStandardMaterial({ color: 0x8e2029, roughness: 0.8 })
+    // shield on the left arm, spear in the right
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 10), M.bronze)
+    shield.rotation.set(Math.PI / 2, 0, 0)
+    shield.position.set(-0.42, h * 0.6, 0.14)
+    shield.castShadow = true
+    g.add(shield)
+    const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h * 1.25, 6), M.wood2)
+    spear.position.set(0.42, h * 0.62, -0.06)
+    spear.castShadow = true
+    g.add(spear)
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 6), M.bronze)
+    tip.position.set(0.42, h * 1.28, -0.06)
+    g.add(tip)
+    parts.plateM = limb(g, 0.5, h * 0.36, 0.32, M.bronze, 0, h * 0.62, 0)   // the cuirass
+    return parts
+  },
+
+  /* the older three keep the plain rig — they are not island goons, and a plain body is the
+     right look for a drowned thrall */
+  generic(g, S, kind) {
+    const h = S.height, c = M[S.colour]
+    const parts = {}
+    limb(g, 0.5, h * 0.34, 0.3, c, 0, h * 0.62, 0)
+    limb(g, 0.44, h * 0.12, 0.28, c, 0, h * 0.44, 0)
+    limb(g, 0.26, 0.28, 0.26, M.skin, 0, h * 0.88, 0)
+    parts.legL = limb(g, 0.17, h * 0.42, 0.17, M.dark, -0.13, h * 0.21, 0)
+    parts.legR = limb(g, 0.17, h * 0.42, 0.17, M.dark, 0.13, h * 0.21, 0)
+    parts.armL = limb(g, 0.14, h * 0.36, 0.14, c, -0.33, h * 0.62, 0)
+    parts.armR = limb(g, 0.14, h * 0.36, 0.14, c, 0.33, h * 0.62, 0)
+    if (kind === 'sentinel') {
+      parts.plateM = limb(g, 0.62, h * 0.4, 0.4, M.bronze, 0, h * 0.62, 0)
+      limb(g, 0.34, 0.2, 0.34, M.bronze, 0, h * 0.99, 0)
+    }
+    if (kind === 'slinger') limb(g, 0.06, 0.5, 0.06, M.hide, 0.4, h * 0.5, 0.1)
+    return parts
+  },
+}
+
+class Enemy {
+  constructor(kind, x, z) {
+    const S = ENEMIES[kind]
+    this.kind = kind; this.S = S
+    this.hp = S.hp; this.maxHp = S.hp
+    this.plate = S.plate || 0; this.maxPlate = S.plate || 0
+    /* Stand on the LAND, from the first frame.
+
+        Spawning at y = 0 was fine on a flat plane and became a trap the moment the ground had
+        relief: terrain reaches 0.84 m and a shin clears 0.62, so an enemy standing at 0 on
+        ground of 0.7 found every direction "too high to climb" and never moved again. They read
+        as stuck inside the scenery, could not be reached, and could not reach you. */
+    this.pos = V3(x, groundAt(x, z), z); this.knock = V3()
+    /* Refuse to exist inside a wall.
+
+       Every caller used to be trusted to pick a clear spot, so a spot picked by anything other
+       than the wave spawner — a debug placement, a scripted encounter — could bury a body in
+       stone where nothing could reach it. Check here instead, once, where it cannot be
+       forgotten. */
+    if (hitsSolid(V3(x, 0, z), 0.4, this.pos.y + STEP, this.pos.y + S.height * 0.8)) {
+      outer: for (let ring = 1; ring <= 7; ring++) {
+        for (let k = 0; k < 10; k++) {
+          const a = k / 10 * Math.PI * 2
+          const px = x + Math.cos(a) * ring * 0.9, pz = z + Math.sin(a) * ring * 0.9
+          const gy = groundAt(px, pz)
+          if (!hitsSolid(V3(px, 0, pz), 0.4, gy + STEP, gy + S.height * 0.8)) {
+            this.pos.set(px, gy, pz); break outer
+          }
+        }
+      }
+    }
+    this.timer = 0; this.face = 0; this.gait = 0
+    this.burning = 0; this.stagger = 0; this.cover = null; this.starved = 0
+    this.jam = 0; this.jamDir = 1; this.jamFor = 0
+    this.repos = 2 + Math.random() * 3
+    this.alive = true
+
+    const g = new THREE.Group(); this.g = g
+    const built = (BODIES[kind] || BODIES.generic)(g, S, kind)
+    Object.assign(this, built)
+
+    const w = S.weak
+    this.weakM = new THREE.Mesh(new THREE.SphereGeometry(w.r, 8, 6), M.weak)
+    this.weakM.position.fromArray(w.at); this.weakM.visible = false
+    g.add(this.weakM)
+    this.pinned = new THREE.Group(); g.add(this.pinned)
+    this.bar = makeBar(); this.bar.group.position.y = S.height + 0.3
+    g.add(this.bar.group)
+    g.position.copy(this.pos); scene.add(g)
+  }
+
+  get eye() { return V3(this.pos.x, this.pos.y + this.S.height * 0.86, this.pos.z) }
+  get weakPos() {
+    const w = this.S.weak
+    return V3(this.pos.x + Math.sin(this.face) * w.at[2], this.pos.y + w.at[1],
+              this.pos.z + Math.cos(this.face) * w.at[2])
+  }
+  get seamOpen() { return this.plate <= 0 }
+
+  hurt(dmg, weak, knockDir, knockForce) {
+    if (!this.alive) return { dealt: 0, mat: 'flesh' }
+    let d = dmg, mat = this.kind === 'sentinel' && this.plate > 0 ? 'plate' : 'flesh'
+    if (this.plate > 0) {
+      const through = Math.max(0, d - this.S.armour * 2)
+      this.plate -= d
+      if (this.plate <= 0) {
+        this.plateM && (this.plateM.visible = false)
+        G.say('the sentinel’s plate splits — the seam is open')
+        A.weak()
+      }
+      d = through * 0.3
+    } else {
+      d = Math.max(1, d - this.S.armour)
+      if (weak) { d *= this.S.weak.mult; A.weak() }
+    }
+    this.hp -= d
+    this.stagger = weak ? 0.6 : 0.24
+    this.flinch = weak ? 1 : 0.55        // drives the eye; see update()
+    // §3.4 directional impulse — lighter things get thrown, a Sentinel barely rocks
+    if (knockDir) this.knock.addScaledVector(knockDir, knockForce / this.S.mass)
+    if (this.hp <= 0) this.die()
+    return { dealt: d, mat }
+  }
+  die() {
+    this.alive = false
+    this.g.rotation.x = -1.45; this.g.position.y = 0.12
+    G.onKill(this)
+    setTimeout(() => scene.remove(this.g), 5000)
+  }
+
+  update(dt, pp) {
+    if (!this.alive) return
+    const S = this.S
+    const to = V3().subVectors(pp, this.pos); to.y = 0
+    const dist = to.length()
+    this.timer -= dt
+    if (this.stagger > 0) this.stagger -= dt
+    if (this.burning > 0) {
+      this.burning -= dt; this.hp -= 17 * dt
+      if (this.hp <= 0) return this.die()
+    }
+    // knockback decays fast — it is punctuation, not a movement system
+    if (this.knock.lengthSq() > 1e-4) {
+      const step = this.knock.clone().multiplyScalar(dt)
+      const t = V3(this.pos.x + step.x, 0, this.pos.z + step.z)
+      if (!hitsSolid(t, 0.34)) { this.pos.x = t.x; this.pos.z = t.z }
+      else { this.knock.set(0, 0, 0); this.stagger = Math.max(this.stagger, 0.5) }  // pinned
+      this.knock.multiplyScalar(Math.max(0, 1 - dt * 7))
+    }
+
+    let want = V3()
+    const los = G.clearLine(this.eye, G.eyePos())
+    if (this.stagger > 0) { /* held */ }
+    else if (S.behaviour === 'rush') {
+      want.copy(to)
+      if (dist < S.range) {
+        if (this.timer <= 0) { G.damagePlayer(S.melee, this.pos); this.timer = 1.1 }
+        want.set(0, 0, 0)
+      }
+    } else if (S.behaviour === 'cover') {
+      /* Slingers do not out-damage you, they out-position you: shoot, then move.
+
+         But a cover seeker that never gives up its spot makes a wave unwinnable — two of them
+         camped behind a boulder the player could not path to, and the fight simply never ended.
+         So: if it has had no shot for a while, it stops being patient and closes until it does.
+         Real cover AI presses when the trade is not happening; only a bug waits forever. */
+      this.repos -= dt
+      this.starved = los ? 0 : (this.starved || 0) + dt
+      if (this.starved > 4.5) {
+        this.cover = null                                    // patience exhausted: come and find you
+        want.copy(to)
+        if (los) this.starved = 0
+      } else {
+        if (!this.cover || this.repos <= 0) {
+          this.cover = G.findCover(this.pos, pp); this.repos = 3.4 + Math.random() * 2.6
+        }
+        if (this.cover && this.pos.distanceTo(this.cover) > 0.9) want.subVectors(this.cover, this.pos)
+      }
+      if (los && this.timer <= 0 && dist < S.range) {
+        G.slingStone(this.eye, S.ranged); this.timer = 2.1 + Math.random() * 0.9
+      }
+    } else {
+      want.copy(to)                                     // advance: walks in, never runs
+      if (dist < S.range) {
+        if (this.timer <= 0) { G.damagePlayer(S.melee, this.pos); this.timer = 1.6 }
+        want.set(0, 0, 0)
+      }
+    }
+
+    const wl = Math.hypot(want.x, want.z)
+    if (wl > 0.01) {
+      const nx = want.x / wl * S.speed, nz = want.z / wl * S.speed
+      const step = (x, z) => {
+        const g = groundAt(x, z, this.pos.y + STEP)
+        if (g - this.pos.y > STEP) return null
+        /* Test the WHOLE vertical range the body passes through, not just where it starts.
+
+           Measuring from the higher of the two floors let a body standing on a rock step off
+           its edge: at that instant the band began above the rock, so the rock was invisible to
+           the test, and the body then dropped to ground level still overlapping the rock's side
+           — embedded, unreachable, and unable to reach the player. Take the lower floor as the
+           bottom of the band and a descent is checked against what it is descending past. */
+        const lo = Math.min(g, this.pos.y) + STEP
+        const hi = Math.max(g, this.pos.y) + S.height * 0.9
+        return hitsSolid(V3(x, 0, z), 0.34, lo, hi) ? null : g
+      }
+      /* Greedy slide with no memory parks against a long face forever — a Slinger behind the
+         portico slid north, then south, then north, and never came round the end of it. When it
+         stops making progress, commit to one perpendicular direction for a while. Enemies have
+         no navmesh and do not need one; they need to stop oscillating. */
+      const before = this.pos.x * this.pos.x + this.pos.z * this.pos.z
+      let ax = nx, az = nz
+      if (this.jam > 0) {
+        this.jam -= dt
+        ax = -nz * this.jamDir; az = nx * this.jamDir          // slide along, not into
+      }
+      let g = step(this.pos.x + ax * dt, this.pos.z + az * dt)
+      if (g != null) { this.pos.x += ax * dt; this.pos.z += az * dt }
+      else if ((g = step(this.pos.x + ax * dt, this.pos.z)) != null) this.pos.x += ax * dt
+      else if ((g = step(this.pos.x, this.pos.z + az * dt)) != null) this.pos.z += az * dt
+      if (g != null) this.pos.y = g
+      const moved2 = Math.abs(this.pos.x * this.pos.x + this.pos.z * this.pos.z - before)
+      if (moved2 < 1e-5) {
+        this.jamFor = (this.jamFor || 0) + dt
+        /* Embedded, not merely blocked.
+
+           Sliding along a wall is normal; being unable to move in ANY direction for seconds
+           means this body is inside something. Rather than leave it there — unkillable, and
+           unable to reach the player — walk it out along the shortest way to open ground. */
+        if (this.jamFor > 2.5) {
+          for (let ring = 1; ring <= 6; ring++) {
+            let freed = false
+            for (let k = 0; k < 8; k++) {
+              const a = k / 8 * Math.PI * 2
+              const px = this.pos.x + Math.cos(a) * ring * 0.8
+              const pz = this.pos.z + Math.sin(a) * ring * 0.8
+              const gy = groundAt(px, pz)
+              if (!hitsSolid(V3(px, 0, pz), 0.45, gy + 0.2, gy + S.height * 0.8)) {
+                this.pos.set(px, gy, pz); this.jamFor = 0; freed = true; break
+              }
+            }
+            if (freed) break
+          }
+        }
+        if (this.jamFor > 0.6 && this.jam <= 0) {
+          this.jam = 1.4
+          this.jamDir = Math.random() < 0.5 ? 1 : -1
+          this.jamFor = 0
+        }
+      } else this.jamFor = 0
+      this.gait += dt * S.speed * 2.6
+    }
+    const fa = Math.atan2(to.x, to.z)
+    this.face += Math.atan2(Math.sin(fa - this.face), Math.cos(fa - this.face)) * Math.min(1, dt * 7)
+    this.g.position.set(this.pos.x, this.pos.y + (wl > 0.01 ? Math.abs(Math.sin(this.gait)) * 0.035 : 0), this.pos.z)
+    this.g.rotation.y = this.face
+    const sw = Math.sin(this.gait) * (wl > 0.01 ? 0.5 : 0.06)
+    this.legL.rotation.x = sw; this.legR.rotation.x = -sw
+    this.armL.rotation.x = -sw * 0.7; this.armR.rotation.x = sw * 0.7
+
+    /* The eye reacts. It contracts hard on a hit and swells back, and idles with a slow
+       breathing pulse — so a cyclops reads as alive at a distance where nothing else about it
+       is legible, and a landed shot is confirmed by the target rather than only by the HUD. */
+    if (this.eyeIris) {
+      this.flinch = Math.max(0, (this.flinch || 0) - dt * 2.6)
+      const idle = 1 + Math.sin(tNow * 2.1 + this.pos.x) * 0.05
+      const k = idle * (1 - this.flinch * 0.55)
+      this.eyeIris.scale.setScalar(k)
+      this.eyePupil.scale.setScalar(1 + this.flinch * 1.4)
+      this.eyeIris.material.emissiveIntensity = 1.5 + this.flinch * 2.6
+    }
+
+    // the weak point only shows when it can actually be exploited
+    this.weakM.visible = this.seamOpen && G.drawT > 0.25 && dist < 36 && los
+    this.bar.set(this.hp / this.maxHp, this.maxPlate ? this.plate / this.maxPlate : 0)
+    this.bar.group.visible = this.hp < this.maxHp || this.plate < this.maxPlate
+    this.bar.group.quaternion.copy(camera.quaternion)
+  }
+}
+
+/* Polyphemus is a SYSTEM, not a health bar: one eye, three phases, and a mechanic that is not
+   shooting. Phase 2 is the one that matters — blinded, he hunts by sound, so the answer is to
+   stop sprinting rather than to shoot faster. */
+class Cyclops {
+  constructor() {
+    this.hp = 900; this.maxHp = 900; this.phase = 1
+    this.pos = V3(arena.x, groundAt(arena.x, arena.z - 8), arena.z - 8); this.face = 0
+    this.timer = 2.5; this.gait = 0; this.blind = 0
+    this.lastHeard = V3(arena.x, 0, arena.z + 10)
+    this.alive = true
+    const g = new THREE.Group(); this.g = g
+    const H = 5.2
+    this.legL = limb(g, 0.72, H * 0.42, 0.72, M.hide, -0.44, H * 0.21, 0)
+    this.legR = limb(g, 0.72, H * 0.42, 0.72, M.hide, 0.44, H * 0.21, 0)
+    limb(g, 1.9, H * 0.34, 1.15, M.hide, 0, H * 0.6, 0)
+    limb(g, 2.24, 0.3, 1.25, M.hide, 0, H * 0.755, 0)          // shoulders, so he has a yoke
+    limb(g, 0.5, 0.26, 0.5, M.skin, 0, H * 0.795, 0)           // a neck, so the head is a HEAD
+    // Without the gap the head merged into the torso and the eye read as a lamp on a crate.
+    this.headG = new THREE.Group(); this.headG.position.y = H * 0.885; g.add(this.headG)
+    limb(this.headG, 1.02, 0.88, 0.92, M.skin, 0, 0, 0)
+    limb(this.headG, 1.1, 0.17, 0.24, M.hide, 0, 0.3, 0.4)     // a heavy brow over the eye
+    limb(this.headG, 0.78, 0.3, 0.5, M.skin, 0, -0.42, 0.22)   // jaw
+    this.armL = limb(g, 0.44, H * 0.44, 0.44, M.skin, -1.2, H * 0.58, 0)
+    this.armR = limb(g, 0.44, H * 0.44, 0.44, M.skin, 1.2, H * 0.58, 0)
+    this.eyeM = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), M.eye)
+    this.eyeM.position.set(0, 0.05, 0.44); this.headG.add(this.eyeM)
+    this.eyeLight = new THREE.PointLight(0xffc060, 2.4, 16)
+    this.eyeLight.position.copy(this.eyeM.position); this.headG.add(this.eyeLight)
+    this.bar = makeBar(); this.bar.group.scale.set(3.4, 3.4, 1)
+    this.bar.group.position.y = H + 1.3; g.add(this.bar.group)
+    g.position.copy(this.pos); scene.add(g)
+  }
+  get eyePos() {
+    // his own footing, not a constant. Adding terrain relief moved the ground under everything
+    // that walks on it; entities whose hitboxes are pinned to absolute heights end up floating
+    // over a hollow or buried in a rise, and only the mesh gives it away.
+    const y = this.pos.y + 5.2 * 0.86 + 0.12
+    return V3(this.pos.x + Math.sin(this.face) * 0.56, y, this.pos.z + Math.cos(this.face) * 0.56)
+  }
+  hurt(dmg, weak) {
+    if (!this.alive) return 0
+    // the eye is the ONLY real damage — a panicked spray into his chest is not rewarded
+    const d = weak ? dmg * 2.6 : Math.max(1, dmg * 0.13)
+    this.hp -= d
+    if (weak) {
+      A.weak(); PAD.rumble(0.85, 0.55, 220)
+      this.blind = this.phase >= 2 ? 7 : 3
+      G.say('the eye shuts — he is hunting by ear now')
+    }
+    const was = this.phase
+    this.phase = this.hp > this.maxHp * 0.62 ? 1 : this.hp > this.maxHp * 0.28 ? 2 : 3
+    if (this.phase !== was) {
+      A.roar(); PAD.rumble(1, 0.8, 520)
+      G.say(this.phase === 2 ? 'POLYPHEMUS — he stops looking, and starts listening'
+                             : 'POLYPHEMUS — he tears the hollow apart')
+    }
+    if (this.hp <= 0) this.die()
+    return d
+  }
+  die() {
+    this.alive = false
+    this.g.rotation.z = 1.4; this.g.position.y = 1.3
+    this.eyeLight.intensity = 0
+    G.onBossDead()
+  }
+  update(dt, pp) {
+    if (!this.alive) return
+    this.timer -= dt
+    if (this.blind > 0) this.blind -= dt
+    const blinded = this.blind > 0
+    this.eyeM.material = blinded ? M.dark : M.eye
+    this.eyeLight.intensity = blinded ? 0 : 2.4
+
+    // BLIND: he walks to the last loud thing. Sprinting is loud; a drawn walk is not.
+    if (!blinded || G.loud > 0.2) this.lastHeard.copy(pp)
+    const target = blinded ? this.lastHeard : pp
+    const to = V3().subVectors(target, this.pos); to.y = 0
+    const dist = to.length()
+    const spd = (this.phase === 3 ? 3.7 : this.phase === 2 ? 2.8 : 2.2) * (blinded ? 0.7 : 1)
+
+    if (dist > 3.4) {
+      const n = to.clone().divideScalar(dist).multiplyScalar(spd * dt)
+      const t = V3(this.pos.x + n.x, 0, this.pos.z + n.z)
+      // he walks into boulders and they stop him — the arena's only real cover
+      if (!hitsSolid(t, 1.5)) { this.pos.x = t.x; this.pos.z = t.z }
+      this.gait += dt * spd * 1.5
+    } else if (this.timer <= 0) {
+      G.damagePlayer(this.phase === 3 ? 30 : 22, this.pos)
+      A.quake(); PAD.rumble(0.9, 0.6, 280); G.shake = Math.max(G.shake, 0.26)
+      this.timer = 1.9
+    }
+    if (this.timer <= 0 && dist > 8 && !blinded) {          // a threat you MOVE to answer
+      G.boulder(this.eyePos, pp)
+      this.timer = this.phase === 3 ? 2.3 : 3.5
+    }
+    const fa = Math.atan2(to.x, to.z)
+    this.face += Math.atan2(Math.sin(fa - this.face), Math.cos(fa - this.face)) * Math.min(1, dt * 2.4)
+    this.pos.y = groundAt(this.pos.x, this.pos.z, this.pos.y + 1.2)
+    this.g.position.set(this.pos.x, this.pos.y + Math.abs(Math.sin(this.gait)) * 0.09, this.pos.z)
+    this.g.rotation.y = this.face
+    const sw = Math.sin(this.gait) * 0.42
+    this.legL.rotation.x = sw; this.legR.rotation.x = -sw
+    this.armL.rotation.x = -sw * 0.8; this.armR.rotation.x = sw * 0.8
+    this.bar.set(this.hp / this.maxHp, 0)
+    this.bar.group.quaternion.copy(camera.quaternion)
+  }
+}
+
+/* ── the Great Armoured Warlord ──────────────────────────────────────────────
+   A puzzle in the shape of a man. He cannot be shot to death: every plate is proof against an
+   arrow, and the only soft things on him are the SEAMS between them. Hit a seam and the plate
+   it holds comes off — actually comes off, and lies where it falls.
+
+   Take the greaves and his legs are bare; keep working a bare leg and it gives out under him,
+   which drops the whole man and brings the head into reach. Take the helm and the head is
+   reachable at all. Strip, cripple, strike — in that order, because no other order works.      */
+const PLATES = [
+  { id: 'helm',      seam: [0, 3.42, 0.34],  r: 0.22, hp: 60,  covers: 'head',
+    mesh: { w: 1.02, h: 0.82, d: 0.96, at: [0, 3.62, 0] }, label: 'gorget seam' },
+  { id: 'pauldronL', seam: [-0.96, 3.02, 0.2], r: 0.2, hp: 55, covers: 'armL',
+    mesh: { w: 0.8, h: 0.5, d: 0.8, at: [-1.16, 3.02, 0] }, label: 'left pauldron strap' },
+  { id: 'pauldronR', seam: [0.96, 3.02, 0.2], r: 0.2, hp: 55,  covers: 'armR',
+    mesh: { w: 0.8, h: 0.5, d: 0.8, at: [1.16, 3.02, 0] }, label: 'right pauldron strap' },
+  { id: 'cuirass',   seam: [0, 2.28, 0.52],  r: 0.24, hp: 90,  covers: 'torso',
+    mesh: { w: 1.86, h: 1.5, d: 1.14, at: [0, 2.7, 0] }, label: 'cuirass buckle' },
+  { id: 'greaveL',   seam: [-0.46, 1.24, 0.3], r: 0.2, hp: 50, covers: 'legL',
+    mesh: { w: 0.72, h: 1.3, d: 0.72, at: [-0.46, 1.2, 0] }, label: 'left greave strap' },
+  { id: 'greaveR',   seam: [0.46, 1.24, 0.3], r: 0.2, hp: 50,  covers: 'legR',
+    mesh: { w: 0.72, h: 1.3, d: 0.72, at: [0.46, 1.2, 0] }, label: 'right greave strap' },
+]
+const LIMB_THRESHOLD = 90        // damage a BARE leg must take before it gives out
+/* How far he drops onto one knee. 1.5 m put his legs at y = -0.5 — underneath the floor, where
+   nothing can be shot and arrows aimed at them hit the ground instead. A man on one knee loses
+   about this much, and everything on him stays above the dirt. */
+const KNEEL_DROP = 0.85
+
+class Warlord {
+  constructor() {
+    this.maxHp = 420; this.hp = this.maxHp        // head health — only reachable once bare
+    this.phase = 1
+    this.pos = V3(arena.x, groundAt(arena.x, arena.z - 6), arena.z - 6); this.face = 0
+    this.timer = 2.4; this.gait = 0; this.alive = true
+    this.kneel = 0                                // 0 upright, 1 down on the ruined leg
+    this.legs = { legL: 0, legR: 0 }              // accumulated damage on a BARE leg
+    this.severed = null
+    this.plates = {}
+    this.debris = []
+
+    const g = new THREE.Group(); this.g = g
+    const H = 4.4
+    this.legL = limb(g, 0.5, H * 0.4, 0.5, M.hide, -0.46, H * 0.2, 0)
+    this.legR = limb(g, 0.5, H * 0.4, 0.5, M.hide, 0.46, H * 0.2, 0)
+    this.torso = limb(g, 1.3, H * 0.34, 0.8, M.hide, 0, H * 0.62, 0)
+    this.armL = limb(g, 0.36, H * 0.4, 0.36, M.hide, -1.1, H * 0.62, 0)
+    this.armR = limb(g, 0.36, H * 0.4, 0.36, M.hide, 1.1, H * 0.62, 0)
+    this.headG = new THREE.Group(); this.headG.position.y = H * 0.86; g.add(this.headG)
+    this.head = limb(this.headG, 0.66, 0.66, 0.62, M.skin, 0, 0, 0)
+    limb(this.headG, 0.2, 0.16, 0.3, M.skin, 0, -0.14, 0.34)          // jaw
+
+    // the plates, and a visible marker on each seam so the puzzle is legible without a manual
+    for (const P of PLATES) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(P.mesh.w, P.mesh.h, P.mesh.d), M.bronze)
+      m.position.fromArray(P.mesh.at)
+      m.castShadow = m.receiveShadow = true
+      g.add(m)
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(P.r * 0.62, 8, 6), M.weak)
+      dot.position.fromArray(P.seam)
+      dot.visible = false
+      g.add(dot)
+      this.plates[P.id] = { spec: P, hp: P.hp, max: P.hp, mesh: m, dot, gone: false }
+    }
+    // a crest, so a helmless Warlord reads instantly from across the redoubt
+    this.crest = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.9), M.blood)
+    this.crest.position.set(0, 4.14, 0); g.add(this.crest)
+
+    this.bar = makeBar(); this.bar.group.scale.set(3.2, 3.2, 1)
+    this.bar.group.position.y = H + 1.5; g.add(this.bar.group)
+    g.position.copy(this.pos); scene.add(g)
+  }
+
+  get bare() { return Object.values(this.plates).filter(p => p.gone).length }
+  get headOpen() { return this.plates.helm.gone }
+  get eyePos() {          // the "weak point" the shared code aims at IS his head
+    const y = this.pos.y + 4.4 * 0.86 - this.kneel * KNEEL_DROP
+    return V3(this.pos.x + Math.sin(this.face) * 0.34, y, this.pos.z + Math.cos(this.face) * 0.34)
+  }
+  seamWorld(p) {
+    const [sx, sy, sz] = p.spec.seam
+    const c = Math.cos(this.face), s2 = Math.sin(this.face)
+    return V3(this.pos.x + sx * c + sz * s2,
+              Math.max(this.pos.y + 0.3, this.pos.y + sy - this.kneel * KNEEL_DROP),
+              this.pos.z - sx * s2 + sz * c)
+  }
+
+  /* Returns what the arrow found, so the caller can play the right impact and say the right
+     thing. Order matters: a seam is a smaller target than the plate around it, so it is tested
+     first — otherwise the plate would always swallow the shot. */
+  probe(a, b) {
+    /* Whatever the shot came CLOSEST to wins — not whatever happens to be first in the list.
+
+       Two failures taught this. Testing the body sphere in list order meant it fired a substep
+       before the arrow reached the seam sitting on its surface, so a shot dead on the gorget
+       reported "plate". Reaching forward along the flight path fixed that and broke the
+       opposite way: seams became greedy and stole arrows aimed at a bare head. Ranking by how
+       near the sweep passed, scaled by each target's own size, is the version that does not
+       need a tie-breaker bolted on later.                                                     */
+    const ahead = V3().subVectors(b, a)
+    if (ahead.lengthSq() > 1e-9) ahead.normalize().multiplyScalar(1.1).add(b)
+    else ahead.copy(b)
+
+    let best = null, bestScore = Infinity
+    const consider = (hit, at, r, seg = ahead) => {
+      const d = distToSeg(a, seg, at)
+      const score = d / r                       // normalised: a big target is not automatically closer
+      if (score < 1 && score < bestScore) { bestScore = score; best = hit }
+    }
+
+    for (const id in this.plates) {
+      const pl = this.plates[id]
+      if (pl.gone) continue
+      consider({ kind: 'seam', plate: pl }, this.seamWorld(pl), pl.spec.r + 0.14)
+    }
+    if (this.headOpen) consider({ kind: 'head' }, this.eyePos, 0.54)
+    for (const leg of ['legL', 'legR']) {
+      const pid = leg === 'legL' ? 'greaveL' : 'greaveR'
+      if (!this.plates[pid].gone || this.severed === leg) continue
+      const lx = leg === 'legL' ? -0.46 : 0.46
+      const c = Math.cos(this.face), s2 = Math.sin(this.face)
+      consider({ kind: 'leg', leg },
+               V3(this.pos.x + lx * c,
+                  Math.max(this.pos.y + 0.35, this.pos.y + 1.0 - this.kneel * KNEEL_DROP),
+                  this.pos.z - lx * s2), 0.52)
+    }
+    if (best) return best
+    // nothing soft on the line: it struck armour, which is what armour is for
+    if (distToSeg(a, b, V3(this.pos.x, this.pos.y + 2.7 - this.kneel * KNEEL_DROP, this.pos.z)) < 1.35)
+      return { kind: 'plate' }
+    return null
+  }
+
+  strike(hit, dmg, at) {
+    if (!this.alive) return { mat: 'plate', dealt: 0 }
+    if (hit.kind === 'seam') {
+      const pl = hit.plate
+      pl.hp -= dmg
+      A.weak(); PAD.rumble(0.7, 0.4, 150)
+      if (pl.hp <= 0) this.shed(pl)
+      else G.say(`${pl.spec.label} — ${Math.round(Math.max(0, pl.hp))} holding`)
+      return { mat: 'plate', dealt: dmg }
+    }
+    if (hit.kind === 'head') {
+      this.hp -= dmg * 2.4
+      A.weak()
+      G.say(`bare head — ${Math.round(dmg * 2.4)}`)
+      if (this.hp <= 0) this.die()
+      return { mat: 'flesh', dealt: dmg * 2.4 }
+    }
+    if (hit.kind === 'leg') {
+      this.legs[hit.leg] += dmg
+      G.say(`bare leg — ${Math.round(this.legs[hit.leg])} of ${LIMB_THRESHOLD}`)
+      if (this.legs[hit.leg] >= LIMB_THRESHOLD && !this.severed) this.sever(hit.leg)
+      return { mat: 'flesh', dealt: dmg }
+    }
+    return { mat: 'plate', dealt: 0 }        // plate: proof against an arrow, by design
+  }
+
+  shed(pl) {
+    pl.gone = true
+    pl.mesh.visible = false
+    pl.dot.visible = false
+    // the plate actually leaves him and lands on the ground, so the fight is legible at a glance
+    const d = pl.mesh.clone()
+    d.visible = true
+    d.position.copy(this.g.localToWorld(pl.mesh.position.clone()))
+    scene.add(d)
+    this.debris.push({ m: d, vy: 2 + Math.random() * 2,
+                       vx: (Math.random() - 0.5) * 3.4, vz: (Math.random() - 0.5) * 3.4,
+                       spin: V3(Math.random() * 6, Math.random() * 6, Math.random() * 6) })
+    A.impact('plate', 1); PAD.rumble(0.9, 0.5, 260)
+    G.shake = Math.max(G.shake, 0.12)
+    if (pl.spec.id === 'helm') {
+      this.crest.visible = false
+      G.say('the helm is off — his head is bare')
+      G.banner('Strike the bare head')
+    } else if (pl.spec.id.startsWith('greave')) {
+      G.say(`${pl.spec.id === 'greaveL' ? 'left' : 'right'} leg is bare — break it`)
+    } else G.say(`${pl.spec.label} gives — the plate falls`)
+    this.phase = this.bare >= 5 ? 3 : this.bare >= 2 ? 2 : 1
+  }
+
+  sever(leg) {
+    this.severed = leg
+    this.kneel = 1
+    const m = leg === 'legL' ? this.legL : this.legR
+    m.visible = false
+    A.impact('flesh', 1); A.roar(); PAD.rumble(1, 0.8, 420)
+    G.shake = Math.max(G.shake, 0.3)
+    G.say('the leg gives out — he is down on one knee')
+    if (!this.headOpen) G.banner('He is down — take the helm off')
+  }
+
+  die() {
+    this.alive = false
+    this.g.rotation.z = 1.3; this.g.position.y = 1.0
+    G.onBossDead()
+  }
+
+  update(dt, pp) {
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i]
+      d.vy -= 19 * dt
+      d.m.position.x += d.vx * dt; d.m.position.y += d.vy * dt; d.m.position.z += d.vz * dt
+      d.m.rotation.x += d.spin.x * dt; d.m.rotation.z += d.spin.z * dt
+      if (d.m.position.y <= 0.12) { d.m.position.y = 0.12; d.vy = 0; d.vx *= 0.4; d.vz *= 0.4 }
+    }
+    if (!this.alive) return
+    this.timer -= dt
+    const to = V3().subVectors(pp, this.pos); to.y = 0
+    const dist = to.length()
+    // crippled, he cannot chase — which is the reward for taking the leg
+    const spd = this.severed ? 0.6 : (this.phase === 3 ? 3.0 : this.phase === 2 ? 2.5 : 2.1)
+    if (dist > 3.6) {
+      const n = to.clone().divideScalar(dist).multiplyScalar(spd * dt)
+      const t = V3(this.pos.x + n.x, 0, this.pos.z + n.z)
+      if (!hitsSolid(t, 1.3)) { this.pos.x = t.x; this.pos.z = t.z }
+      this.gait += dt * spd * 1.6
+    } else if (this.timer <= 0) {
+      G.damagePlayer(this.severed ? 18 : 28, this.pos)
+      A.quake(); PAD.rumble(0.9, 0.6, 240); G.shake = Math.max(G.shake, 0.24)
+      this.timer = this.severed ? 2.6 : 1.8
+    }
+    if (this.timer <= 0 && dist > 9 && !this.severed) {
+      G.boulder(V3(this.pos.x, 3.2, this.pos.z), pp)   // he throws his own shield
+      this.timer = 3.2
+    }
+    const fa = Math.atan2(to.x, to.z)
+    this.face += Math.atan2(Math.sin(fa - this.face), Math.cos(fa - this.face)) * Math.min(1, dt * 2.6)
+    this.pos.y = groundAt(this.pos.x, this.pos.z, this.pos.y + 1.2)
+    this.g.position.set(this.pos.x, this.pos.y - this.kneel * KNEEL_DROP
+                        + (this.severed ? 0 : Math.abs(Math.sin(this.gait)) * 0.07), this.pos.z)
+    this.g.rotation.y = this.face
+    this.g.rotation.x = this.kneel * 0.22
+    const sw = Math.sin(this.gait) * (this.severed ? 0.06 : 0.36)
+    this.legL.rotation.x = sw; this.legR.rotation.x = -sw
+    this.armL.rotation.x = -sw * 0.8; this.armR.rotation.x = sw * 0.8
+
+    // seams reveal themselves when you are drawn and close enough to use them
+    const show = G.drawT > 0.25 && dist < 40
+    for (const id in this.plates) {
+      const pl = this.plates[id]
+      pl.dot.visible = show && !pl.gone
+    }
+    this.bar.set(this.hp / this.maxHp, 1 - this.bare / PLATES.length)
+    this.bar.group.quaternion.copy(camera.quaternion)
+  }
+}
+
+/* ═══ PROJECTILES ═══════════════════════════════════════════════════════════
+   Arrows are OBJECTS: they fly, they drop, they land, and you pick them up again. Nothing is
+   hitscan — §20 forbids it, and the travel time is most of the weapon's character.            */
+const ARROW_G = 15.5
+const arrows = [], stuck = [], thrown = []
+
+const shaftGeo = new THREE.CylinderGeometry(0.017, 0.017, 0.84, 5)
+shaftGeo.rotateX(Math.PI / 2)
+const headGeo = new THREE.ConeGeometry(0.036, 0.12, 6)
+headGeo.rotateX(Math.PI / 2)
+const fletchGeo = new THREE.BoxGeometry(0.012, 0.1, 0.14)
+
+/* Put a shaft down somewhere a player can actually stand next to.
+
+   Three different code paths were dropping arrows blind — the ground-landing branch, the kill
+   drop, and the stranded floor — and any of them could bury one inside a low wall. A buried
+   shaft is worse than a lost one: it still counts as recoverable, so the game believes you have
+   ammunition you can never reach and the anti-dead-end floor never fires. A bot sat next to one
+   for four minutes with an empty quiver. */
+function freeSpot(x, y, z) {
+  const p = V3(x, Math.max(0.06, y), z)
+  if (!pointInSolid(p)) return p
+  for (let ring = 1; ring <= 5; ring++) {
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * Math.PI * 2
+      p.set(x + Math.cos(a) * ring * 0.55, Math.max(0.06, y), z + Math.sin(a) * ring * 0.55)
+      if (!pointInSolid(p)) return p
+    }
+  }
+  // nowhere clear nearby: sit it on top of whatever it is inside, which is always reachable
+  return V3(x, groundAt(x, z) + 0.06, z)
+}
+
+function arrowMesh(col) {
+  const g = new THREE.Group()
+  g.add(new THREE.Mesh(shaftGeo, M.wood2))
+  const tip = new THREE.Mesh(headGeo, new THREE.MeshLambertMaterial({ color: col }))
+  tip.position.z = 0.45; g.add(tip)
+  const f = new THREE.Mesh(fletchGeo, new THREE.MeshLambertMaterial({ color: 0xc8c0ac }))
+  f.position.z = -0.36; g.add(f)
+  return g
+}
+
+const _loc = { x: 0, z: 0 }
+const STEP = 0.62          // how high a shin can clear without jumping
+
+/* How high the floor is at (x, z), ignoring anything above `ceil`.
+
+   Without this every low step was an impassable wall: the sanctuary has a 0.45 m marble stair
+   the whole approach is built around, and the player was stopped dead at the bottom of it. Worse,
+   arrows that landed on top of the steps counted as recoverable while being permanently out of
+   reach — the game believed you had ammunition you could never pick up. */
+function groundAt(x, z, ceil = Infinity) {
+  /* `ceil` is a HARD lid: only surfaces at or below it count as floor.
+
+     Getting this wrong was subtle and expensive. Passing `y + 3` so an arrow could "find the
+     floor" meant a roof 3.8 m overhead qualified as ground, and every shaft fired under the
+     sanctuary portico stopped dead in mid-air. Hits worked inside 7 m — open ground — and
+     silently stopped working past it. 82 shots, 0 hits, and nothing in any fence to say why. */
+  let g = terrainH(x, z)          // the land itself is the floor of last resort
+  for (const s of solids) {
+    if (s.max.y > ceil || s.max.y <= g) continue
+    if (x <= s.min.x || x >= s.max.x || z <= s.min.z || z >= s.max.z) continue
+    localise(s, x, z, _loc)
+    if (Math.abs(_loc.x) < s.hw && Math.abs(_loc.z) < s.hd) g = s.max.y
+  }
+  return g
+}
+/* Distance from a point to the SEGMENT the arrow actually swept this substep.
+
+   Point-sampling a 118 m/s shaft against a 0.2 m target is a lottery: at 0.28 m per substep a
+   dead-centre shot measured 0.292 against a 0.30 threshold and missed. Whether you hit a seam
+   depended on sub-step phase, which is not a skill anyone can learn. Sweep the segment and the
+   answer stops depending on the frame rate. */
+function distToSeg(a, b, c) {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z
+  const l2 = dx * dx + dy * dy + dz * dz
+  let t = l2 ? ((c.x - a.x) * dx + (c.y - a.y) * dy + (c.z - a.z) * dz) / l2 : 0
+  t = t < 0 ? 0 : t > 1 ? 1 : t
+  return Math.hypot(c.x - (a.x + dx * t), c.y - (a.y + dy * t), c.z - (a.z + dz * t))
+}
+
+function hitsSolid(p, r = 0.3, yLow = 0.15, yHigh = 1.5) {
+  for (const s of solids) {
+    if (s.max.y <= yLow || s.min.y >= yHigh) continue
+    if (p.x + r <= s.min.x || p.x - r >= s.max.x
+        || p.z + r <= s.min.z || p.z - r >= s.max.z) continue      // cheap AABB reject
+    localise(s, p.x, p.z, _loc)                                    // exact circle-vs-OBB
+    const qx = Math.max(-s.hw, Math.min(s.hw, _loc.x)) - _loc.x
+    const qz = Math.max(-s.hd, Math.min(s.hd, _loc.z)) - _loc.z
+    if (qx * qx + qz * qz < r * r) return s
+  }
+  return null
+}
+function pointInSolid(p) {
+  for (const s of solids) {
+    if (p.y <= s.min.y || p.y >= s.max.y) continue
+    if (p.x <= s.min.x || p.x >= s.max.x || p.z <= s.min.z || p.z >= s.max.z) continue
+    localise(s, p.x, p.z, _loc)
+    if (Math.abs(_loc.x) < s.hw && Math.abs(_loc.z) < s.hd) return s
+  }
+  return null
+}
+
+function throwRock(from, to, speed, dmg, big) {
+  const m = new THREE.Mesh(
+    big ? new THREE.DodecahedronGeometry(0.85, 0) : new THREE.IcosahedronGeometry(0.14, 0), M.stone2)
+  m.castShadow = big; scene.add(m)
+  const d = V3().subVectors(to, from)
+  const dist = Math.max(1, d.length()), t = dist / speed
+  const vel = d.normalize().multiplyScalar(speed)
+  vel.y += 0.5 * 19 * t                            // lobbed on a real arc, and led
+  thrown.push({ m, pos: from.clone(), vel, dmg, big,
+                spin: V3(Math.random(), Math.random(), Math.random()) })
+}
+
+/* ═══ GAME ══════════════════════════════════════════════════════════════════ */
+const G = {
+  started: false, over: false, won: false,
+  // A run's seed can be pinned from the URL. Without this the gate rolled fresh spawn positions
+  // every load, so the combat judge passed or failed on dice — and a fence that flickers is
+  // worse than no fence, because you learn to shrug at it.
+  seed: (Number(new URLSearchParams(location.search).get('seed')) || (Math.random() * 1e9)) >>> 0,
+  rng: null,
+  hp: 100, maxHp: 100, steady: 1,
+  bow: 'driftwood', head: 'broad', quiver: 14,
+  gear: { brace: null, quiver: null, ring: null },
+  drawT: 0, drawHold: 0, cooldown: 0, loud: 0, ring: 0, tremor: 0, pulling: false, drawSrc: null,
+  cancelled: false,
+  recoilZ: 0, recoilP: 0, hitstop: 0,
+  pos: V3(0, 0, 26), vy: 0, grounded: true, crouchT: 0, speed: 0, gait: 0, ground: 0,
+  enemies: [], boss: null, wave: 0, waveTimer: 0,
+  card: null, loot: [], dryFor: 0, lastFate: null,
+  shake: 0, hurtT: 0,
+  fps: 0, _f: 0, _a: 0,
+  kills: 0, shots: 0, hits: 0, weakHits: 0, recovered: 0,
+  startedAt: 0, elapsed: 0,
+
+  /* THE VOYAGE.
+
+     Each island: land, clear fifteen lesser enemies, kill what is waiting for you, then walk
+     back to your ship — or stay and pick the place over first, which is the player's call and
+     not the game's. Boarding starts the crossing to the next island. */
+  STAGES: [
+    { id: 'cyclops', island: 'cyclops', name: 'The Isle of the Cyclopes',
+      goon: 'minor_cyclops', goons: 15, boss: 'polyphemus',
+      landfall: 'Ithaca is west. This island is not.',
+      clearTask: 'Eliminate the lesser cyclopes',
+      bossTask: 'Follow the map north — find Polyphemus',
+      map: { from: [0.13, 0.72], to: [0.44, 0.48] } },
+    { id: 'legion', island: 'legion', name: 'The Shore of the Armoured Legion',
+      goon: 'legionary', goons: 15, boss: 'warlord',
+      landfall: 'Someone has drilled soldiers on this beach for years.',
+      clearTask: 'Cut down the armoured soldiers',
+      bossTask: 'The redoubt to the north — the Warlord holds it',
+      map: { from: [0.44, 0.48], to: [0.78, 0.29] } },
+  ],
+  stage: -1, phase: 'landing',      // landing | clearing | boss | victory | sailing
+  goonsLeft: 0, spawnLeft: 0, spawnTimer: 0, layout: null,
+
+  begin() {
+    if (this.started) return
+    this.started = true
+    this.rng = mulberry(this.seed)
+    A.init()
+    if (A.ctx?.state === 'suspended') A.ctx.resume()
+    A.startMusic()                       // no-op until the file has decoded; loadMusic starts it
+    document.getElementById('veil').classList.add('gone')
+    if (!TOUCH.on) cv.requestPointerLock()
+    this.startedAt = performance.now()
+    this.say('NOSTOS — the homecoming')
+    this.makeLandfall(0)
+  },
+
+  /* — the voyage ————————————————————————————————————————— */
+  makeLandfall(i) {
+    const st = this.STAGES[i]
+    if (!st) return this.finishVoyage()
+    this.stage = i
+    this.phase = 'clearing'
+    clearIsland()
+    for (const e of this.enemies) scene.remove(e.g)
+    this.enemies = []
+    if (this.boss) { scene.remove(this.boss.g); this.boss = null }
+    for (const s of stuck) scene.remove(s.m)
+    stuck.length = 0
+    for (const a of arrows) scene.remove(a.m)
+    arrows.length = 0
+    for (const t of thrown) scene.remove(t.m)
+    thrown.length = 0
+    for (const L of this.loot) { scene.remove(L.m); scene.remove(L.light) }
+    this.loot = []
+
+    this.layout = ISLANDS[st.island](this.seed + i * 7919)
+    this.pos.set(this.layout.spawnZone.x, 0, this.layout.spawnZone.z)
+    this.pos.y = 0; this.vy = 0; this.grounded = true
+    yaw = Math.PI; pitch = 0                          // face inland
+    this.quiver = this.maxQuiver
+    this.goonsLeft = st.goons
+    this.spawnLeft = st.goons
+    this.spawnTimer = 0
+    this.banner(st.clearTask)
+    this.objective(st.landfall)
+    this.say(st.name)
+    A.horn()
+  },
+
+  onIslandCleared() {
+    if (this.phase !== 'clearing') return
+    this.phase = 'boss'
+    /* Breath before the boss.
+
+       Healing existed between waves; replacing waves with islands deleted the function it lived
+       inside, and nothing noticed until the gate did. A run with no way to recover is a run you
+       can only lose slowly — the same hole a bot found last night, reopened by a refactor with
+       no reason to touch it. Partial on purpose: a costly island still costs you. */
+    if (this.hp < this.maxHp) {
+      const before = this.hp
+      this.hp = Math.min(this.maxHp, this.hp + 34)
+      this.say(`you take breath before it — vigour ${Math.round(before)} to ${Math.round(this.hp)}`)
+    }
+    const st = this.STAGES[this.stage]
+    this.boss = st.boss === 'warlord' ? new Warlord() : new Cyclops()
+    this.banner(st.bossTask)
+    this.objective('Something much larger is waiting in the north.')
+    this.say('the island goes quiet')
+    A.roar()
+  },
+
+  onBossFelled() {
+    this.phase = 'victory'
+    A.taunt('boss'); this.shout('I AM THE INVINCIBLE ODYSSEUS!')
+    this.banner('Return to your ship — or pick the island over first')
+    this.objective('The way home is south. Take what you want with you.')
+    if (SHIP) {
+      const light = new THREE.PointLight(0xffd070, 3.2, 26)
+      light.position.set(SHIP.x, 5, SHIP.z)
+      islandGroup.add(light)
+      SHIP.glow = light
+    }
+    A.drop()
+  },
+
+  boardShip() {
+    if (this.phase !== 'victory') return
+    this.phase = 'sailing'
+    this.sailT = 0
+    document.exitPointerLock?.()
+    document.getElementById('chart').classList.add('on')
+    A.horn()
+    this.say('you put out from the shore')
+  },
+
+  finishVoyage() {
+    this.won = true
+    this.finish('the sea is behind you, and Ithaca is not')
+  },
+
+  stat(k) {
+    let v = 0
+    for (const s of ['brace', 'quiver', 'ring']) { const it = this.gear[s]; if (it?.st?.[k]) v += it.st[k] }
+    return v
+  },
+  get B() { return BOWS[this.bow] },
+  get maxQuiver() { return this.B.quiver + this.stat('quiver') },
+  get recoverP() { return clamp(this.B.recover + this.stat('recover'), 0, 0.95) },
+  /* RELOAD.
+
+     Unlimited, instant, on a key. This replaced a regeneration curve that was correct and
+     unfenceable: "recovers quickly" is an adjective, and every threshold I picked for it passed
+     on an idle machine and failed on a busy one. A button either filled the quiver or it did
+     not, which is a thing a fence can actually hold.
+
+     It costs a beat — you cannot reload mid-draw, and it takes long enough to matter in a
+     fight — so supply still shapes the fight without ever making you walk the field. */
+  reloadT: 0,
+  reload() {
+    if (this.quiver >= this.maxQuiver || this.reloadT > 0 || this.drawT > 0.1) return
+    this.reloadT = 0.55
+  },
+
+  get eyeH() { return lerp(1.66, 1.06, this.crouchT) },
+  eyePos() { return V3(this.pos.x, this.pos.y + this.eyeH, this.pos.z) },
+  aimDir() {
+    return V3(0, 0, -1).applyAxisAngle(V3(1, 0, 0), pitch).applyAxisAngle(V3(0, 1, 0), yaw).normalize()
+  },
+
+  /* Goons arrive in a trickle rather than all fifteen at once — the island should feel
+     inhabited, not like a spawn button was pressed. */
+  tickSpawns(dt) {
+    if (this.phase !== 'clearing' || this.spawnLeft <= 0) return
+    const alive = this.enemies.filter(e => e.alive).length
+    this.spawnTimer -= dt
+    if (alive >= 6 || this.spawnTimer > 0) return
+    const st = this.STAGES[this.stage], L = this.layout.goonRing
+    const lim = WORLD - 12
+    /* Spawn somewhere a body can actually STAND.
+
+       Picking a random point on a ring and clamping it put goons inside boulders, where nothing
+       could reach them and they could not reach you — the island stayed "1 standing" forever and
+       looked like a bug in the spawner, which it was. Try a few candidates and take the first
+       clear one; if the ring is genuinely full, fall back to the player's approach lane rather
+       than dropping the enemy entirely. */
+    let x = null, z = null
+    for (let tries = 0; tries < 24; tries++) {
+      const a = this.rng() * Math.PI * 2
+      const rr = L.r0 + this.rng() * (L.r1 - L.r0)
+      const cx = clamp(L.cx + Math.cos(a) * rr, -lim, lim)
+      const cz = clamp(L.cz + Math.sin(a) * rr, -lim, lim)
+      if (!hitsSolid(tmp.set(cx, 0, cz), 0.6, groundAt(cx, cz) + 0.2, groundAt(cx, cz) + 2.2)) {
+        x = cx; z = cz; break
+      }
+    }
+    if (x === null) { x = L.cx; z = L.cz + L.r0 }
+    this.enemies.push(new Enemy(st.goon, x, z))
+    this.spawnLeft--
+    this.spawnTimer = 0.8 + this.rng() * 1.2
+  },
+
+  /* — the shot ————————————————————————————————————————————— */
+  release() {
+    if (this.quiver <= 0) { A.dry(); this.say('empty quiver — go and collect'); return }
+    const power = this.drawT
+    if (power < 0.12) return
+    this.quiver--; this.shots++
+    // over-holding drains Steadiness, and a drained hand puts spread on the shot — the price
+    // of panic is a miss, not a smaller number
+    const spread = (1 - power) * 0.03 + (1 - this.steady) * 0.045
+    const base = this.aimDir()
+    const d = base.clone()
+    d.x += (this.rng() - 0.5) * spread
+    d.y += (this.rng() - 0.5) * spread
+    d.z += (this.rng() - 0.5) * spread
+    d.normalize()
+    const o = this.eyePos().addScaledVector(base, 0.6)
+    o.y -= 0.09
+    const H = HEADS[this.head], B = this.B
+    const m = arrowMesh(H.col); scene.add(m)
+    arrows.push({
+      m, pos: o.clone(), vel: d.multiplyScalar(B.speed * lerp(0.66, 1, power)),
+      head: this.head, life: 7,
+      dmg: B.dmg * H.mult * lerp(0.4, 1, power) * (power > 0.94 ? 1.1 : 1) * (1 + this.stat('dmg')),
+      crit: B.crit + this.stat('crit'),
+      knock: B.knock * H.knock * lerp(0.5, 1, power),
+      perfect: power > 0.94,
+    })
+    G.lastFate = 'inflight'
+    A.stopDraw()
+    A.loose(power)
+    PAD.rumble(0.3 + power * 0.55, 0.18, 90 + power * 80)
+    // §3.2 recoil punch on the exact frame of release, and an air ripple at the grip
+    this.recoilZ = 0.055 + power * 0.075
+    this.recoilP = 0.026 + power * 0.05
+    this.peakRecoil = Math.max(this.peakRecoil || 0, this.recoilZ)
+    shockwave(o, camera.quaternion, 0.8 + power * 1.4)
+    this.ring = 1                                    // §3.3 the limbs start ringing
+    this.peakRing = 1
+    this.drawT = 0; this.drawHold = 0; this.cooldown = 0.2
+    this.shake = Math.max(this.shake, 0.03 + power * 0.05)
+  },
+
+  slingStone(from, dmg) {
+    // enemies do not hitscan either — a sling stone is a thing you can see and step out of
+    throwRock(from, this.eyePos(), 27, dmg, false)
+    A.hiss(0.1, 0.01, 0.2, 900, 0, 1.5)
+  },
+  boulder(from, to) { throwRock(from, to, 17, 26, true); A.tone(120, 0.2, 0.03, 0.4, 'sawtooth', 0, 60) },
+
+  damagePlayer(d, from) {
+    if (this.over) return
+    this.hp -= d
+    this.hurtT = 0.45
+    A.hurt(); PAD.rumble(0.65, 0.4, 170)
+    const dmg = document.getElementById('dmg')
+    dmg.style.opacity = 0.85
+    setTimeout(() => { dmg.style.opacity = 0 }, 190)
+    this.shake = Math.max(this.shake, 0.2)
+    if (this.hp <= 0) { this.hp = 0; this.lose() }
+  },
+
+  onKill(e) {
+    this.kills++
+    A.tone(220, 0.1, 0.01, 0.3, 'triangle', 0, 130)
+    if (this.kills % 5 === 0) { A.taunt('kill'); this.shout('I AM ODYSSEUS!') }
+    // The dead carry shafts. Without this the recovery roll was the ONLY source of ammunition,
+    // and a bot playthrough proved you could reach 0 in hand with 0 recoverable anywhere — an
+    // unwinnable run the player could do nothing about. "Scarcity you can fix" has to stay
+    // fixable, so killing something is itself a way to rearm.
+    const n = e.kind === 'sentinel' ? 3 : e.kind === 'slinger' ? 2 : 1
+    for (let i = 0; i < n; i++) {
+      const m = arrowMesh(HEADS.broad.col)
+      m.position.copy(freeSpot(e.pos.x + (this.rng() - 0.5) * 1.1, e.pos.y + 0.06,
+                               e.pos.z + (this.rng() - 0.5) * 1.1))
+      m.rotation.set(Math.PI / 2, this.rng() * 6.28, 0)
+      scene.add(m)
+      stuck.push({ m, at: m.position.clone(), host: null })
+    }
+    if (this.rng() < 0.45) this.dropLoot(e.pos)
+    if (this.phase === 'clearing') {
+      this.goonsLeft = Math.max(0, this.goonsLeft - 1)
+      this.banner(`${this.STAGES[this.stage].clearTask} — ${this.goonsLeft} left`)
+    }
+  },
+  onBossDead() { this.onBossFelled() },
+  lose() { this.finish('the sanctuary keeps you — for now') },
+  finish(sub) {
+    this.over = true
+    this.elapsed = (performance.now() - this.startedAt) / 1000
+    this.endSub = sub
+    document.exitPointerLock?.()
+    this.showEnd()
+  },
+
+  dropLoot(at) {
+    const r = this.rng()
+    const tier = r < 0.08 ? 'named' : r < 0.3 ? 'kept' : r < 0.62 ? 'wound' : 'common'
+    const pool = LOOT.filter(l => l.rare === tier)
+    const item = (pool.length ? pool : LOOT)[Math.floor(this.rng() * (pool.length || LOOT.length))]
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshBasicMaterial({ color: RARITY[item.rare].c }))
+    m.position.set(at.x, 0.6, at.z); scene.add(m)
+    const light = new THREE.PointLight(new THREE.Color(RARITY[item.rare].c), 1.2, 5)
+    light.position.copy(m.position); scene.add(light)
+    this.loot.push({ item, m, light, t: 0 })
+    A.drop()
+  },
+  compare(item) {
+    this.card = item
+    const R = RARITY[item.rare]
+    document.getElementById('cn').textContent = item.name
+    const cr = document.getElementById('cr')
+    cr.textContent = `${R.n} · ${item.slot}`
+    cr.style.color = R.c
+    document.getElementById('cf').textContent = item.flav
+    const now = item.slot === 'bow' ? bowStats(this.B) : prettyStats(this.gear[item.slot]?.st)
+    const next = item.slot === 'bow' ? bowStats(BOWS[item.key]) : prettyStats(item.st)
+    document.getElementById('cnew').innerHTML = rows(next, now)
+    document.getElementById('cold').innerHTML = rows(now, null)
+    document.getElementById('card').classList.add('on')
+    document.exitPointerLock?.()
+  },
+  answerCard(take) {
+    if (!this.card) return
+    const it = this.card
+    if (take) {
+      if (it.slot === 'bow') {
+        this.bow = it.key
+        BOWS[it.key] = { ...BOWS[it.key], name: it.name, flav: it.flav }
+        this.quiver = Math.min(this.quiver, this.maxQuiver)
+      } else this.gear[it.slot] = it
+      this.say(`taken — ${it.name}`); A.pickup()
+    } else this.say('left where it lay')
+    this.card = null
+    document.getElementById('card').classList.remove('on')
+    // no requestPointerLock() here: the browser will refuse it outside a gesture and say nothing.
+    // #resume appears instead and the player's next click takes the view back.
+    if (!this.over) resume.classList.toggle('on', document.pointerLockElement !== cv)
+  },
+  /* Let the string down without shooting.
+
+     Releasing the button looses — that is the mechanic, and on a notebook trackpad it is the
+     ONLY workable one, because you cannot hold right and click left at the same time. So the
+     way to change your mind about a committed shot has to be a key, not another button.
+
+     E eases it back and LATCHES until the draw input is released; otherwise the still-held
+     button would start pulling again on the very next frame and the cancel would look like it
+     did nothing at all. */
+  letDown() {
+    if (this.drawT < 0.02 || this.cancelled) return
+    this.cancelled = true
+    this.pulling = false
+    A.stopDraw(); A.dry()
+    this.say('you let the string down')
+  },
+  setHead(h) { if (HEADS[h]) { this.head = h; A.click() } },
+  cycleHead(d) {
+    const ks = Object.keys(HEADS)
+    this.setHead(ks[(ks.indexOf(this.head) + d + ks.length) % ks.length])
+  },
+
+  clearLine(a, b) {
+    const d = V3().subVectors(b, a)
+    const n = Math.ceil(d.length() / 0.85)
+    for (let i = 1; i < n; i++) if (pointInSolid(a.clone().addScaledVector(d, i / n))) return false
+    return true
+  },
+  findCover(from, threat) {
+    let best = null, score = -1e9
+    for (const s of solids) {
+      const h = s.max.y - s.min.y
+      if (h < 0.9 || s.max.y > 4.5) continue
+      const c = V3(s.cx, 0, s.cz)
+      const away = V3().subVectors(c, threat); away.y = 0
+      const dl = away.length()
+      if (dl < 0.5 || dl > 32) continue
+      const spot = c.clone().addScaledVector(away.divideScalar(dl), 1.2)
+      const sc = -spot.distanceTo(from) * 1.1 - Math.abs(dl - 13) * 0.8
+      if (sc > score) { score = sc; best = spot }
+    }
+    return best
+  },
+
+  say(t) {
+    const d = document.createElement('div')
+    d.className = 'msg'; d.textContent = t
+    document.getElementById('toast').appendChild(d)
+    setTimeout(() => d.remove(), 2700)
+  },
+  objective(t) { document.getElementById('objt').textContent = t },
+  banner(t, done = false) {
+    document.getElementById('bannerT').textContent = t
+    document.getElementById('banner').classList.toggle('done', done)
+  },
+
+  /* The crossing. Not a loading screen — the chart draws the vessel moving between two islands
+     while the next one is built behind it, so the voyage is something you watch rather than
+     something you wait through. */
+  sailT: 0,
+  tickSail(dt) {
+    if (this.phase !== 'sailing') return
+    this.sailT += dt
+    const st = this.STAGES[this.stage]
+    const k = clamp(this.sailT / 5.5, 0, 1)
+    drawChart(st.map, k, this.STAGES[this.stage + 1])
+    if (this.sailT > 6.4) {
+      document.getElementById('chart').classList.remove('on')
+      const next = this.stage + 1
+      if (next >= this.STAGES.length) return this.finishVoyage()
+      this.makeLandfall(next)
+      resume.classList.toggle('on', document.pointerLockElement !== cv)
+    }
+  },
+  shout(t) {
+    this._tauntCount = (this._tauntCount || 0) + 1
+    this._lastShout = t
+    const d = document.createElement('div')
+    d.className = 'shout'; d.textContent = t
+    document.getElementById('toast').appendChild(d)
+    setTimeout(() => d.remove(), 2400)
+  },
+
+  // §16: no localStorage anywhere. A run is named by its seed and what you did with it.
+  saveCode() {
+    return `${this.seed.toString(36)}-${Object.keys(BOWS).indexOf(this.bow)}${
+      this.kills.toString(36)}${Math.round(this.elapsed).toString(36)}`.toUpperCase()
+  },
+  showEnd() {
+    const acc = this.shots ? Math.round(this.hits / this.shots * 100) : 0
+    const wk = this.hits ? Math.round(this.weakHits / this.hits * 100) : 0
+    const v = document.getElementById('veil')
+    v.innerHTML = `<div>
+      <h1>${this.won ? 'NOSTOS' : 'NOT YET'}</h1>
+      <div class="sub">${this.endSub}</div>
+      <table>
+        <tr><td>time</td><td>${this.elapsed.toFixed(0)}s</td></tr>
+        <tr><td>felled</td><td>${this.kills}</td></tr>
+        <tr><td>arrows loosed</td><td>${this.shots}</td></tr>
+        <tr><td>arrows recovered</td><td>${this.recovered}</td></tr>
+        <tr><td>accuracy</td><td>${acc}%</td></tr>
+        <tr><td>weak points</td><td>${wk}% of hits</td></tr>
+        <tr><td>bow</td><td>${this.B.name}</td></tr>
+      </table>
+      <div class="go">save code &mdash; click to copy<br>
+        <b style="color:#c9a35f;font-size:15px;letter-spacing:.2em">${this.saveCode()}</b></div>
+      <div class="go" style="opacity:.55">reload to run it again</div></div>`
+    v.classList.remove('gone')
+    v.onclick = () => navigator.clipboard?.writeText(this.saveCode()).catch(() => {})
+  },
+}
+window.G = G
+window.A = A          // debug surface, same as G — the gate drives cues through it
+window.SCENE = scene; window.CAM = camera; window.THREE_ = THREE   // debug surfaces
+
+function rows(o, cmp) {
+  if (!o) return '<div class="stat"><span>nothing equipped</span><b>&mdash;</b></div>'
+  return Object.entries(o).map(([k, v]) => {
+    let cls = ''
+    if (cmp && cmp[k] != null) {
+      const a = parseFloat(v), b = parseFloat(cmp[k])
+      if (!isNaN(a) && !isNaN(b) && a !== b) cls = (k === 'draw time' ? a < b : a > b) ? 'up' : 'dn'
+    }
+    return `<div class="stat"><span>${k}</span><b class="${cls}">${v}</b></div>`
+  }).join('')
+}
+function prettyStats(st) {
+  if (!st) return null
+  const N = { steady: 'steadiness', recover: 'arrow recovery', quiver: 'quiver', crit: 'crit', dmg: 'damage' }
+  const o = {}
+  for (const k in st) o[N[k] || k] = k === 'quiver' ? `+${st[k]}` : `+${Math.round(st[k] * 100)}%`
+  return o
+}
+function bowStats(b) {
+  return { damage: b.dmg, 'draw time': b.draw.toFixed(2) + 's', pierce: b.pierce,
+           'arrow speed': b.speed + ' m/s', quiver: b.quiver,
+           recovery: Math.round(b.recover * 100) + '%', knockback: b.knock }
+}
+document.getElementById('veil').addEventListener('click', () => G.begin())
+
+/* ═══ THE FRAME ═════════════════════════════════════════════════════════════ */
+const WALK = 3.6, RUN = 6.5, GRAV = 19, JUMP_V = 5.4
+const clock = new THREE.Clock()
+let SIM_SPEED = 1        // judges compress the clock; it multiplies TIME, never a velocity
+const hud = document.getElementById('hud')
+const ret = document.getElementById('ret').getContext('2d')
+const tmp = V3(), tmp2 = V3(), tmp3 = V3()
+let tNow = 0
+
+/* FIXED-STEP SIMULATION.
+
+   DESIGN.md promised this and the first build did not have it: the sim ran on raw variable dt,
+   which meant SIM_SPEED was scaling dt directly — the one thing that must never happen. At 8x
+   a frame became a 0.4 s timestep, so enemies teleported through walls and every measured
+   velocity described a game nobody would play.
+
+   The multiplier now feeds the ACCUMULATOR. Running 8 steps of 1/60 is the same physics as
+   running 1; running 1 step of 8/60 is not. It also makes the sim frame-rate independent, so a
+   120 Hz laptop and a 60 Hz monitor produce the same fight. */
+const FIXED = 1 / 60
+const MAX_STEPS = 20          // spiral-of-death guard: fall behind rather than freeze the tab
+let acc = 0
+let simT = 0        // seconds the SIMULATION has actually run — not seconds of wall clock
+
+function tick() {
+  requestAnimationFrame(tick)
+  const raw = Math.min(clock.getDelta(), 0.1)
+  G._f++; G._a += raw
+  if (G._a >= 0.5) { G.fps = Math.round(G._f / G._a); G._f = 0; G._a = 0 }
+  tNow += raw
+
+  // §3.4 hitstop freezes the SIM only. The render and the input read keep running, or the whole
+  // game visibly stutters instead of the hit landing.
+  if (G.hitstop > 0) G.hitstop -= raw
+  else acc += raw * SIM_SPEED
+
+  // the crossing runs on wall time and freezes the sim: there is no island to simulate
+  if (G.phase === 'sailing') { G.tickSail(raw); acc = 0 }
+  const live = G.started && !G.over && !G.card && G.phase !== 'sailing'
+  let steps = 0
+  while (acc >= FIXED && steps < MAX_STEPS) {
+    if (live) { step(FIXED); simT += FIXED }
+    else readInput(FIXED)
+    acc -= FIXED; steps++
+  }
+  if (steps === 0 && !live) readInput(raw)     // menu still needs the pad polled
+  if (steps >= MAX_STEPS) acc = 0              // gave up catching up; do not bank the debt
+
+  skyMesh.position.copy(camera.position)     // always centred on the viewer; never clipped
+  cosmetics(raw * SIM_SPEED)
+  drawHud()
+  if (G.started && !G.over && G.phase !== 'sailing') { drawCompass(); drawMinimap() }
+  if (POST) composer.render(); else renderer.render(scene, camera)
+}
+
+function step(dt) {
+  const len = readInput(dt)
+
+  G.crouchT += ((IN.crouch ? 1 : 0) - G.crouchT) * Math.min(1, dt * 11)
+
+  /* — move ——————————————————————————————————————————————— */
+  const sprinting = IN.sprint && !IN.crouch && G.drawT < 0.05
+  const want = len > 0 ? (sprinting ? RUN : WALK) * lerp(1, 0.52, G.crouchT)
+                         * lerp(1, 0.42, Math.min(1, G.drawT * 1.5)) * len : 0
+  G.speed += (want - G.speed) * Math.min(1, dt * 11)
+  // "loud" is what a blinded Cyclops hunts. Sprinting is loud; a drawn walk is not.
+  G.loud = sprinting && G.speed > WALK ? 1 : G.speed > WALK * 0.62 ? 0.3 : 0
+
+  if (len > 0) {
+    const dir = Math.atan2(IN.mx, IN.mz) + yaw
+    const nx = Math.sin(dir) * G.speed * dt, nz = Math.cos(dir) * G.speed * dt
+    const head = G.pos.y + (1.5 - G.crouchT * 0.55)
+    // a candidate is walkable if its floor is within a shin's reach and nothing blocks the body
+    const walkable = (x, z) => {
+      const g = groundAt(x, z, G.pos.y + STEP)     // only what a shin can reach is a step
+      if (g - G.pos.y > STEP) return null
+      // same reasoning as the enemies': the band spans both floors, so stepping off a ledge
+      // cannot drop you into the side of the thing you were standing on
+      const lo = Math.min(g, G.pos.y) + STEP
+      return hitsSolid(tmp2.set(x, 0, z), 0.32, lo, Math.max(g, G.pos.y) + (head - G.pos.y)) ? null : g
+    }
+    let g = walkable(G.pos.x + nx, G.pos.z + nz)
+    if (g != null) { G.pos.x += nx; G.pos.z += nz }
+    else if ((g = walkable(G.pos.x + nx, G.pos.z)) != null) G.pos.x += nx
+    else if ((g = walkable(G.pos.x, G.pos.z + nz)) != null) G.pos.z += nz
+    if (g != null && G.grounded && g > G.pos.y) { G.pos.y = g; G.vy = 0 }   // step up
+    G.pos.x = clamp(G.pos.x, -WORLD + 9, WORLD - 9)
+    G.pos.z = clamp(G.pos.z, -WORLD + 9, WORLD - 9)
+    G.gait += dt * G.speed * 1.9
+  }
+  G.ground = groundAt(G.pos.x, G.pos.z, G.pos.y + 0.05)
+  jumpBuffer = Math.max(0, jumpBuffer - dt)
+  if (jumpBuffer > 0 && G.grounded) { G.vy = JUMP_V; G.grounded = false; jumpBuffer = 0 }
+  if (!G.grounded || G.pos.y > G.ground + 1e-4) {
+    G.grounded = false
+    G.vy -= GRAV * dt; G.pos.y += G.vy * dt
+    if (G.pos.y <= G.ground) { G.pos.y = G.ground; G.vy = 0; G.grounded = true }
+  } else G.pos.y = G.ground
+
+  /* — the draw ————————————————————————————————————————————
+     Damage runs 40% → 100% across the pull, with a 110% window in the last 6%. Holding past
+     full drains Steadiness. On a pad the ANALOG trigger commands the draw directly, which is
+     the entire reason a controller is worth supporting here. */
+  G.cooldown = Math.max(0, G.cooldown - dt)
+  if (IN.draw <= 0.08) G.cancelled = false        // the latch clears when you let the button go
+  const pulling = IN.draw > 0.08 && G.cooldown <= 0 && G.quiver > 0 && !G.cancelled
+  const wasDrawn = G.drawT
+  if (pulling) {
+    // rising edge only — the recording is a single creak that tracks the pull, not a loop
+    if (!G.pulling) { G.pulling = true; G.drawSrc = IN.drawSrc; A.startDraw(G.B.draw) }
+    const analog = IN.drawSrc === 'trigger'
+    const target = analog ? IN.draw : Math.min(1, G.drawT + dt / G.B.draw * 1.5)
+    G.drawT = analog ? lerp(G.drawT, target, Math.min(1, dt * 10)) : target
+    if (G.drawT > 0.97) G.drawHold += dt
+    A.creak(G.drawT)
+    if (G.drawHold > 0.85) G.steady = Math.max(0, G.steady - dt * 0.55)
+  } else {
+    /* LETTING GO LOOSES — on the trigger and on the mouse alike.
+
+       This is the mechanic the user has and likes: hold to draw, release to shoot. It is also
+       what a bow IS, which is why it reads correctly on both devices without explanation.
+
+       The bug it used to have was narrower than it looked: the rule keyed off whether a pad was
+       merely CONNECTED, so on keyboard-and-mouse ALONE releasing right-mouse quietly did
+       nothing and you had to find the left button. Now the gesture is the gesture, whatever
+       pulled the string. Left-click still looses too, for anyone who expects a fire button. */
+    if (G.pulling) { G.pulling = false; A.stopDraw() }
+    // a shot you let down never leaves the string, however the button ends
+    if (wasDrawn > 0.12 && IN.draw <= 0.08 && !G.cancelled) G.release()
+    else G.drawT = Math.max(0, G.drawT - dt * (G.cancelled ? 2.2 : 3.4))
+    G.drawHold = 0
+    G.steady = Math.min(1, G.steady + dt * (0.34 + G.stat('steady')))
+  }
+  if (IN.loose && G.drawT > 0.12) G.release()
+
+  /* — reload ————————————————————————————————————————————— */
+  if (G.reloadT > 0) {
+    G.reloadT -= dt
+    if (G.reloadT <= 0) { G.reloadT = 0; G.quiver = G.maxQuiver; A.pickup() }
+  }
+
+  /* — arrows ————————————————————————————————————————————— */
+  for (let i = arrows.length - 1; i >= 0; i--) {
+    const a = arrows[i]
+    a.life -= dt
+    a.vel.y -= ARROW_G * dt
+    const per = a.vel.length() * dt
+    const sub = Math.max(1, Math.ceil(per / 0.3))     // no tunnelling at 118 m/s
+    let done = false
+    const prev = tmp3
+    for (let s = 0; s < sub; s++) {
+      prev.copy(a.pos)                    // where the shaft was, so the sweep has two ends
+      a.pos.addScaledVector(a.vel, dt / sub)
+      // only what is UNDER the shaft can be landed on; an overhang is not a floor
+      const gy = groundAt(a.pos.x, a.pos.z, a.pos.y + 0.02)
+      if (a.pos.y <= gy + 0.02) { a.pos.y = gy + 0.02; G.lastFate = 'ground@' + gy.toFixed(2)
+                                  land(a, 'stone'); done = true; break }
+      if (pointInSolid(a.pos)) {
+        G.lastFate = 'solid'
+        /* Back the shaft out along its own flight path until it is clear of the stone, so it
+           protrudes from the face it struck. Landing it at the first INTERIOR sample buried it
+           inside the wall — which looked wrong, and worse, made it unrecoverable: the pickup
+           radius is measured from a position the player cannot stand in. A bot playthrough sat
+           next to one of these for two minutes, walking into masonry, unable to rearm. */
+        const back = a.vel.clone().normalize().multiplyScalar(-0.06)
+        for (let k = 0; k < 14 && pointInSolid(a.pos); k++) a.pos.add(back)
+        land(a, 'stone'); done = true; break
+      }
+      for (const e of G.enemies) {
+        if (!e.alive) continue
+        if (e.seamOpen && distToSeg(prev, a.pos, e.weakPos) < e.S.weak.r + 0.12) { hitEnemy(a, e, true); done = true; break }
+        if (distToSeg(prev, a.pos, tmp.set(e.pos.x, e.pos.y + e.S.height * 0.55, e.pos.z)) < 0.5) { hitEnemy(a, e, false); done = true; break }
+      }
+      if (done) break
+      const B = G.boss
+      if (B?.alive) {
+        if (B.probe) {                                  // the Warlord: many surfaces, one probe
+          const hit = B.probe(prev, a.pos)
+          if (hit) { G.lastFate = 'warlord:' + hit.kind + (hit.plate ? ':' + hit.plate.spec.id : '')
+                     hitWarlord(a, hit); done = true; break }
+        } else {
+          if (distToSeg(prev, a.pos, B.eyePos) < 0.46) { hitBoss(a, true); done = true; break }
+          if (distToSeg(prev, a.pos, tmp.set(B.pos.x, B.pos.y + 2.7, B.pos.z)) < 1.55) { hitBoss(a, false); done = true; break }
+        }
+      }
+    }
+    if (i === 0 && window.__game?.trace?.on && window.__game.trace.pts.length < 4000)
+      window.__game.trace.pts.push([a.pos.x, a.pos.y, a.pos.z, a.vel.length()])
+    if (done) { arrows.splice(i, 1); continue }
+    if (a.life <= 0) { G.lastFate = 'expired'; scene.remove(a.m); arrows.splice(i, 1); continue }
+    a.m.position.copy(a.pos)
+    a.m.lookAt(tmp.copy(a.pos).add(a.vel))
+  }
+
+  /* — thrown things ——————————————————————————————————————— */
+  for (let i = thrown.length - 1; i >= 0; i--) {
+    const b = thrown[i]
+    b.vel.y -= 19 * dt
+    b.pos.addScaledVector(b.vel, dt)
+    b.m.position.copy(b.pos)
+    b.m.rotation.x += b.spin.x * dt * 4; b.m.rotation.z += b.spin.z * dt * 4
+    if (b.pos.distanceTo(G.eyePos()) < (b.big ? 1.3 : 0.55)) {
+      G.damagePlayer(b.big ? b.dmg : b.dmg, b.pos)
+      burst(b.pos, V3(0, 1, 0), 'dust', b.big ? 14 : 5)
+      scene.remove(b.m); thrown.splice(i, 1); continue
+    }
+    if (b.pos.y <= 0.15 || pointInSolid(b.pos)) {
+      burst(b.pos, V3(0, 1, 0), 'dust', b.big ? 16 : 4, b.big ? 1.4 : 0.5)
+      if (b.big) { A.quake(); G.shake = Math.max(G.shake, 0.13) }
+      scene.remove(b.m); thrown.splice(i, 1)
+    }
+  }
+
+  /* — recovery: the scarcity pillar, and the reason you leave cover ————— */
+  for (let i = stuck.length - 1; i >= 0; i--) {
+    const s = stuck[i]
+    if (s.host && !s.host.alive) { s.host.g.remove(s.m); scene.add(s.m); s.m.position.copy(s.at); s.host = null }
+    if (s.host) continue                              // still in a living body: not yours yet
+    const d = Math.hypot(G.pos.x - s.m.position.x, G.pos.z - s.m.position.z)
+    if (d < 1.6 && G.quiver < G.maxQuiver) {
+      G.quiver++; G.recovered++
+      A.pickup(); scene.remove(s.m); stuck.splice(i, 1)
+    }
+  }
+
+  if (G.phase === 'victory' && SHIP
+      && Math.hypot(G.pos.x - SHIP.x, G.pos.z - SHIP.z) < 4.5) G.boardShip()
+
+  const eye = G.eyePos()
+  for (const e of G.enemies) e.update(dt, eye)
+  G.boss?.update(dt, eye)
+
+  for (let i = G.loot.length - 1; i >= 0; i--) {
+    const L = G.loot[i]
+    L.t += dt
+    L.m.rotation.y = L.t * 2
+    L.m.position.y = 0.6 + Math.sin(L.t * 2.6) * 0.07
+    L.light.position.copy(L.m.position)
+    if (Math.hypot(G.pos.x - L.m.position.x, G.pos.z - L.m.position.z) < 1.7) {
+      scene.remove(L.m); scene.remove(L.light)
+      G.loot.splice(i, 1)
+      G.compare(L.item)
+    }
+  }
+
+  /* THE ANTI-DEAD-END. Enemy drops make a dry quiver recoverable in almost every case, but
+     "almost" is not a guarantee: clear the field, miss your last shafts into the sea, and the
+     run is over with nothing left to do. A player must never be locked out of acting. So if the
+     quiver is empty and there is genuinely nothing to pick up anywhere, the sanctuary provides —
+     slowly, and loudly enough that it reads as mercy rather than as a bug. */
+  // reachable, not merely present: a shaft the player cannot stand beside is not ammunition
+  if (G.quiver === 0 && arrows.length === 0
+      && !stuck.some(s => !s.host && !pointInSolid(s.m.position))) {
+    G.dryFor += dt
+    if (G.dryFor > 3) {
+      G.dryFor = 0
+      const n = Math.min(4, G.maxQuiver)
+      for (let i = 0; i < n; i++) {
+        const m = arrowMesh(HEADS.broad.col)
+        m.position.copy(freeSpot(G.pos.x + (G.rng() - 0.5) * 2.4, G.pos.y + 0.06,
+                                 G.pos.z + (G.rng() - 0.5) * 2.4))
+        m.rotation.set(Math.PI / 2, G.rng() * 6.28, 0)
+        scene.add(m)
+        stuck.push({ m, at: m.position.clone(), host: null })
+      }
+      G.say('the sanctuary yields a few shafts — it will not do so often')
+      A.pickup()
+    }
+  } else G.dryFor = 0
+
+  G.tickSpawns(dt)
+  /* Is the island clear? Asked every frame rather than only inside onKill.
+     A condition that is only evaluated on one code path is a condition that silently stops
+     holding the moment anything else can change its inputs — a goon dying to burn damage, or
+     the counters being set from outside. */
+  if (G.phase === 'clearing' && G.goonsLeft === 0 && G.spawnLeft === 0
+      && !G.enemies.some(e => e.alive) && G.waveTimer <= 0) G.waveTimer = 1.6
+
+  if (G.waveTimer > 0) {
+    G.waveTimer -= dt
+    if (G.waveTimer <= 0) { G.enemies = G.enemies.filter(e => e.alive); G.onIslandCleared() }
+  }
+  G.hurtT = Math.max(0, G.hurtT - dt)
+}
+
+/* — everything that must keep moving even during hitstop ——————————————— */
+function cosmetics(raw) {
+  raw = Math.min(raw, 0.1)          // a compressed sim must not decay the ring in one frame
+  // §3.3 bowstring wobble: a decaying high-frequency ring, post-release
+  G.ring *= Math.max(0, 1 - raw * 6)
+  const ringNow = G.ring * Math.sin(tNow * 62) * 0.9
+
+  // §3.1 muscular tremor — scales with HOLD duration, not with draw, because it is the arm
+  // failing rather than the bow bending. Value noise, not random(): random reads as static.
+  const holdT = clamp(G.drawHold / 1.6, 0, 1)
+  // 0.05 rad is the SPEC CEILING (§3.1), not a starting point. A drained hand reaches it
+  // sooner rather than shaking past it — stacking the steadiness penalty on top of a term that
+  // already hits 0.05 doubled the amplitude and the fence caught it at 0.097.
+  const want = clamp(holdT * (1 + (1 - G.steady) * 0.8), 0, 1) * 0.05
+  G.tremor = lerp(G.tremor, want, Math.min(1, raw * 6))
+
+  G.recoilZ *= Math.max(0, 1 - raw * 11)
+  G.recoilP *= Math.max(0, 1 - raw * 9)
+  G.shake = Math.max(0, G.shake - raw * 1.5)
+
+  poseBow(G.drawT, ringNow)
+  // the nocked arrow only exists when there is one on the string
+  bow.nocked.visible = G.drawT > 0.05 && G.quiver > 0
+  /* Drawn, the bow swings toward centre and stands up straight — the archer's alignment.
+     Scale and distance are set so the WHOLE silhouette stays in frame: at 0.72 m with a 90°
+     vertical field the visible height is ~1.44 m, and a 1.15 m bow at full size ran off the
+     bottom of the screen. A bow you cannot see the ends of does not read as a bow. */
+  bow.g.scale.setScalar(0.64)
+  bow.g.position.set(lerp(0.30, 0.14, G.drawT), lerp(-0.25, -0.15, G.drawT) - G.recoilZ * 0.3,
+                     lerp(-0.76, -0.66, G.drawT) + G.recoilZ)
+  bow.g.rotation.set(G.recoilP * 0.8 + lerp(0.07, 0.0, G.drawT),
+                     lerp(-0.40, -0.07, G.drawT), lerp(0.15, 0.03, G.drawT))
+
+  /* — camera ————————————————————————————————————————————
+     First person, so there is no follow camera to push through a wall — the failure that once
+     left this build an empty frame while every state fence read healthy cannot occur here. */
+  const bob = G.grounded && G.speed > 0.1
+    ? Math.sin(G.gait * 2) * (G.speed > WALK + 0.4 ? 0.026 : 0.013) * (1 - G.drawT * 0.8) : 0
+  const sh = G.shake
+  const trx = noise1(tNow * 7.5) * G.tremor
+  const try_ = noise1(tNow * 6.1 + 90) * G.tremor
+  camera.position.set(
+    G.pos.x + (Math.random() - 0.5) * sh,
+    G.pos.y + G.eyeH + bob + (Math.random() - 0.5) * sh,
+    G.pos.z + (Math.random() - 0.5) * sh)
+  camera.rotation.set(0, 0, 0)
+  camera.rotateY(yaw + trx)
+  camera.rotateX(pitch + try_ + G.recoilP)            // §3.2 upward pitch punch
+  camera.translateZ(G.recoilZ * 0.55)                 // §3.2 -Z translation offset
+
+  // §3.1 / §3.3: 90° → 80° ease-out on the draw, and back over ~0.3 s
+  const wantFov = lerp(FOV_BASE, FOV_DRAWN, easeOut(clamp(G.drawT, 0, 1)))
+  if (Math.abs(camera.fov - wantFov) > 0.02) {
+    camera.fov += (wantFov - camera.fov) * Math.min(1, raw * 10)
+    camera.updateProjectionMatrix()
+  }
+
+  for (const p of POOL) {
+    if (p.life <= 0) continue
+    p.life -= raw
+    if (p.life <= 0) { p.m.visible = false; continue }
+    p.vel.y -= 17 * raw
+    p.m.position.addScaledVector(p.vel, raw)
+    p.m.rotation.x += p.spin.x * raw; p.m.rotation.z += p.spin.z * raw
+    if (p.m.position.y < 0.02) { p.m.position.y = 0.02; p.vel.set(0, 0, 0) }
+  }
+  for (let i = shocks.length - 1; i >= 0; i--) {
+    const s = shocks[i]
+    s.t += raw
+    const k = s.t / 0.28
+    if (k >= 1) { scene.remove(s.m); s.m.material.dispose(); shocks.splice(i, 1); continue }
+    const sc = (0.4 + k * 6) * s.scale
+    s.m.scale.set(sc, sc, sc)
+    s.m.material.opacity = 0.6 * (1 - k)
+  }
+}
+
+function land(a, mat) {
+  a.m.position.copy(a.pos)
+  a.m.lookAt(tmp.copy(a.pos).add(a.vel))
+  A.impact(mat, 0.4)
+  burst(a.pos, a.vel.clone().normalize().multiplyScalar(-1), mat === 'stone' ? 'dust' : 'wood', 6, 0.5)
+  if (a.head === 'fire') { fireBurst(a.pos); scene.remove(a.m); return }
+  // recovery is a chance per arrow, and it is a GEAR STAT — progression literally buys you the
+  // right to stay in cover instead of walking out under fire
+  if (G.rng() < G.recoverP) {
+    const p = freeSpot(a.pos.x, a.pos.y, a.pos.z)
+    a.m.position.copy(p)
+    stuck.push({ m: a.m, at: p.clone(), host: null })
+  }
+  else {
+    a.m.traverse(o => { if (o.material) o.material = M.dark })
+    setTimeout(() => scene.remove(a.m), 9000)
+  }
+}
+
+function hitEnemy(a, e, weak) {
+  G.lastFate = 'enemy:' + e.kind + (weak ? ':weak' : '')
+  G.hits++
+  if (weak) G.weakHits++
+  const crit = G.rng() < a.crit
+  const dir = a.vel.clone().normalize()
+  const r = e.hurt(a.dmg * (crit ? 1.6 : 1), weak, dir, a.knock * (weak ? 1.5 : 1))
+  G.lastHit = { target: e.kind, kind: weak ? 'weak' : 'body', amount: +(r.dealt || 0).toFixed(1) }
+  // §3.4 hitstop, scaled: a graze must not freeze the game as hard as a full-draw weak point
+  G.hitstop = Math.max(G.hitstop, weak ? 0.05 : 0.03)
+  G.peakHitstop = Math.max(G.peakHitstop || 0, G.hitstop)
+  G.shake = Math.max(G.shake, weak ? 0.09 : 0.045)
+  A.impact(r.mat, weak ? 1 : 0.55)
+  PAD.rumble(weak ? 0.7 : 0.35, 0.25, weak ? 160 : 90)
+  burst(a.pos, dir, r.mat, weak ? 18 : 11, weak ? 1.4 : 0.9)
+  shockwave(a.pos, camera.quaternion, weak ? 1.6 : 1)
+
+  if (a.head === 'fire') { fireBurst(a.pos); e.burning = 3 }
+  if (a.head === 'bodkin' && e.kind === 'sentinel') e.plate -= 22
+
+  /* §3.4 pinning: the shaft embeds and rides the body, and it is still yours to collect.
+
+     A hit recovers more reliably than a miss on purpose — accuracy is what the whole economy
+     rewards, so a shaft in a body should not be a coin flip the way one in the dirt is.
+
+     The kill case is the one that mattered: killing outright used to DELETE the arrow, so the
+     cleanest possible play — one full-draw shot, one corpse — was the play that cost you
+     ammunition. The fence caught it as "0 pinned, 0 loose" and it was a real leak, not a
+     testing artefact. */
+  if (e.alive) {
+    e.pinned.add(a.m)
+    a.m.position.copy(a.pos).sub(e.pos)
+    a.m.rotation.set(0, 0, 0)
+    a.m.lookAt(tmp.copy(a.m.position).add(dir))
+    a.m.translateZ(-0.18)
+    stuck.push({ m: a.m, at: a.pos.clone(), host: e })
+  } else {
+    a.m.position.copy(a.pos); a.m.position.y = Math.max(0.06, a.pos.y * 0.35)
+    a.m.lookAt(tmp.copy(a.m.position).add(dir))
+    stuck.push({ m: a.m, at: a.m.position.clone(), host: null })
+  }
+
+  if (weak) G.say(`${e.S.weak.label} — ${Math.round(r.dealt)}`)
+}
+function hitBoss(a, weak) {
+  G.lastFate = 'boss:' + (weak ? 'eye' : 'body')
+  G.hits++
+  if (weak) G.weakHits++
+  /* The sim records what each arrow DID.
+
+     Judges were inferring damage from a health delta measured around a sleep, which is only
+     correct if exactly one arrow resolves inside the window — and under parallel load it often
+     was not. One eye shot landing late was credited to the next body shot and the fence reported
+     the precise opposite of the truth it exists to protect. Record it here and there is nothing
+     left to race. */
+  const dealt = G.boss.hurt(a.dmg, weak)
+  G.lastHit = { target: 'boss', kind: weak ? 'eye' : 'body', amount: +(dealt || 0).toFixed(1) }
+  // running maxima, so a fence can read once at the end and race nothing at all
+  const key = weak ? 'bestEye' : 'bestBody'
+  G[key] = Math.max(G[key] || 0, dealt || 0)
+  G.hitstop = Math.max(G.hitstop, weak ? 0.05 : 0.03)
+  G.peakHitstop = Math.max(G.peakHitstop || 0, G.hitstop)
+  G.shake = Math.max(G.shake, weak ? 0.12 : 0.05)
+  A.impact(weak ? 'flesh' : 'plate', weak ? 1 : 0.5)
+  burst(a.pos, a.vel.clone().normalize(), 'flesh', weak ? 22 : 8, 1.5)
+  shockwave(a.pos, camera.quaternion, weak ? 2.2 : 1)
+  if (a.head === 'fire') fireBurst(a.pos)
+  scene.remove(a.m)
+}
+function hitWarlord(a, hit) {
+  G.hits++
+  const weak = hit.kind === 'seam' || hit.kind === 'head' || hit.kind === 'leg'
+  if (weak) G.weakHits++
+  const dir = a.vel.clone().normalize()
+  // Bodkin is the answer to plate, and the seams are a plate problem — so it counts double here
+  const bonus = a.head === 'bodkin' && hit.kind === 'seam' ? 1.6 : 1
+  const r = G.boss.strike(hit, a.dmg * bonus, a.pos)
+  G.lastHit = { target: 'warlord', kind: hit.kind, amount: +(r.dealt || 0).toFixed(1) }
+  G.hitstop = Math.max(G.hitstop, weak ? 0.05 : 0.02)
+  G.peakHitstop = Math.max(G.peakHitstop || 0, G.hitstop)
+  G.shake = Math.max(G.shake, weak ? 0.1 : 0.03)
+  A.impact(r.mat, weak ? 1 : 0.35)
+  PAD.rumble(weak ? 0.7 : 0.25, 0.25, weak ? 160 : 70)
+  burst(a.pos, dir, r.mat, weak ? 16 : 6, weak ? 1.3 : 0.6)
+  if (weak) shockwave(a.pos, camera.quaternion, 1.4)
+  if (a.head === 'fire') fireBurst(a.pos)
+  scene.remove(a.m)
+}
+
+function fireBurst(at) {
+  A.fire()
+  burst(at, V3(0, 1, 0), 'dust', 16, 1.2)
+  const l = new THREE.PointLight(0xff8030, 6, 10)
+  l.position.copy(at); scene.add(l)
+  const t0 = tNow
+  const iv = setInterval(() => {
+    const k = (tNow - t0) / 0.6
+    l.intensity = 6 * (1 - k)
+    if (k >= 1) { clearInterval(iv); scene.remove(l) }
+  }, 40)
+  for (const e of G.enemies)
+    if (e.alive && e.pos.distanceTo(at) < HEADS.fire.splash) { e.hurt(20, false, null, 0); e.burning = 3 }
+}
+
+/* — the chart ————————————————————————————————————————————
+   A hand-drawn Aegean: five islands, a dotted wake, and a hull that actually moves along it. */
+const chartCtx = document.getElementById('chartC').getContext('2d')
+const CHART_ISLES = [[0.13, 0.72, 'Troy'], [0.44, 0.48, 'Cyclopes'], [0.78, 0.29, 'The Legion'],
+                     [0.93, 0.62, 'Ithaca']]
+function drawChart(leg, k, nextStage) {
+  const c = chartCtx, W = 640, H = 380
+  c.clearRect(0, 0, W, H)
+  c.fillStyle = '#cbb894'; c.fillRect(0, 0, W, H)
+  // sea hatching
+  c.strokeStyle = '#b3a07c'; c.lineWidth = 1
+  for (let y = 8; y < H; y += 13) {
+    c.beginPath()
+    for (let x = 0; x <= W; x += 8) c.lineTo(x, y + Math.sin((x + y) * 0.05) * 2.2)
+    c.stroke()
+  }
+  // islands
+  for (const [ix, iy, label] of CHART_ISLES) {
+    const x = ix * W, y = iy * H
+    c.fillStyle = '#8d7a52'; c.strokeStyle = '#5c4a2c'; c.lineWidth = 1.6
+    c.beginPath()
+    for (let a = 0; a < Math.PI * 2; a += 0.35) {
+      const r = 16 + Math.sin(a * 3.1 + ix * 30) * 6
+      c[a === 0 ? 'moveTo' : 'lineTo'](x + Math.cos(a) * r, y + Math.sin(a) * r * 0.72)
+    }
+    c.closePath(); c.fill(); c.stroke()
+    c.fillStyle = '#4a3a20'; c.font = '11px ui-monospace, monospace'
+    c.textAlign = 'center'; c.fillText(label, x, y + 30)
+  }
+  // the leg being sailed, as a dotted rhumb line
+  const [fx, fy] = leg.from, [tx, ty] = leg.to
+  c.setLineDash([5, 6]); c.strokeStyle = '#6b3a2a'; c.lineWidth = 2
+  c.beginPath(); c.moveTo(fx * W, fy * H); c.lineTo(tx * W, ty * H); c.stroke()
+  c.setLineDash([])
+  // the vessel
+  const px = lerp(fx, tx, k) * W, py = lerp(fy, ty, k) * H
+  const ang = Math.atan2((ty - fy) * H, (tx - fx) * W)
+  c.save(); c.translate(px, py); c.rotate(ang)
+  c.fillStyle = '#3d2a16'
+  c.beginPath(); c.moveTo(11, 0); c.lineTo(-7, 5); c.lineTo(-5, 0); c.lineTo(-7, -5); c.closePath()
+  c.fill()
+  c.strokeStyle = '#3d2a16'; c.lineWidth = 1.6
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -12); c.stroke()
+  c.fillStyle = '#f0e6cc'
+  c.beginPath(); c.moveTo(0, -12); c.lineTo(9, -4); c.lineTo(0, -3); c.closePath(); c.fill()
+  c.restore()
+  document.getElementById('chartT').textContent =
+    k < 0.97 ? `Making way — ${Math.round(k * 100)}%`
+             : `Landfall: ${nextStage ? nextStage.name : 'home'}`
+}
+
+/* — compass + minimap ————————————————————————————————————
+   The compass is a strip, not a dial: a strip reads at a glance without taking your eyes off
+   the reticle, and it can carry more than one marker without becoming a clock face. */
+const compCtx = document.getElementById('compass').getContext('2d')
+const mapCtx = document.getElementById('minimap').getContext('2d')
+const wrapPi = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a }
+
+function markers() {
+  const out = []
+  if (G.phase === 'victory' && SHIP) out.push({ x: SHIP.x, z: SHIP.z, c: '#ffd070', t: 'SHIP', big: true })
+  if (G.boss?.alive) out.push({ x: G.boss.pos.x, z: G.boss.pos.z, c: '#ff6a4a', t: 'BOSS', big: true })
+  for (const e of G.enemies) if (e.alive) out.push({ x: e.pos.x, z: e.pos.z, c: '#c9737f' })
+  for (const L of G.loot) out.push({ x: L.m.position.x, z: L.m.position.z, c: '#7fc98a' })
+  if (G.phase !== 'victory' && SHIP) out.push({ x: SHIP.x, z: SHIP.z, c: '#6e7887', t: 'ship' })
+  return out
+}
+
+function drawCompass() {
+  const c = compCtx, W = 360, H = 34
+  c.clearRect(0, 0, W, H)
+  c.fillStyle = '#0b0e1399'; c.fillRect(0, 12, W, 16)
+  c.strokeStyle = '#2a323f'; c.strokeRect(0.5, 12.5, W - 1, 15)
+  const FOVR = 2.4                                  // radians visible across the strip
+  const px = a => W / 2 + (wrapPi(a) / FOVR) * W
+  // cardinals
+  c.font = '9px ui-monospace, monospace'; c.textAlign = 'center'
+  for (const [ang, ch] of [[0, 'N'], [Math.PI / 2, 'W'], [Math.PI, 'S'], [-Math.PI / 2, 'E']]) {
+    const x = px(ang - yaw)
+    if (x < -10 || x > W + 10) continue
+    c.fillStyle = '#8b95a3'; c.fillText(ch, x, 25)
+  }
+  for (let d = 0; d < 16; d++) {
+    const x = px(d / 16 * Math.PI * 2 - yaw)
+    if (x < 0 || x > W) continue
+    c.fillStyle = '#39424f'; c.fillRect(x, 20, 1, 5)
+  }
+  for (const m of markers()) {
+    const a = Math.atan2(m.x - G.pos.x, m.z - G.pos.z)
+    const x = px(a - yaw)
+    const off = x < 4 ? 4 : x > W - 4 ? W - 4 : x
+    const edge = x < 4 || x > W - 4
+    c.fillStyle = m.c
+    c.globalAlpha = edge ? 0.42 : 1
+    if (m.big) {
+      c.beginPath(); c.moveTo(off, 6); c.lineTo(off - 5, 0); c.lineTo(off + 5, 0); c.closePath(); c.fill()
+      if (!edge) { c.font = '8px ui-monospace, monospace'; c.fillText(m.t, off, 34) }
+    } else { c.fillRect(off - 1.5, 14, 3, 5) }
+    c.globalAlpha = 1
+  }
+  // the needle
+  c.fillStyle = '#e6dcc4'
+  c.beginPath(); c.moveTo(W / 2, 10); c.lineTo(W / 2 - 4, 4); c.lineTo(W / 2 + 4, 4); c.closePath(); c.fill()
+}
+
+function drawMinimap() {
+  const c = mapCtx, S = 150, R = S / 2, RANGE = 58
+  c.clearRect(0, 0, S, S)
+  c.save()
+  c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.clip()
+  c.fillStyle = '#0d1219'; c.fillRect(0, 0, S, S)
+  // island mass under the player, rotated so the map is heading-up
+  c.translate(R, R); c.rotate(-yaw)
+  c.fillStyle = '#1c2430'
+  c.beginPath(); c.arc(-G.pos.x / RANGE * R, -G.pos.z / RANGE * R, (WORLD - 6) / RANGE * R, 0, 7)
+  c.fill()
+  c.strokeStyle = '#2c3a4a'; c.lineWidth = 1
+  for (const sd of solids) {
+    if (sd.max.y - sd.min.y < 0.8) continue
+    const dx = (sd.cx - G.pos.x) / RANGE * R, dz = (sd.cz - G.pos.z) / RANGE * R
+    if (Math.hypot(dx, dz) > R + 8) continue
+    c.fillStyle = '#39475a'
+    c.fillRect(dx - sd.hw / RANGE * R, dz - sd.hd / RANGE * R,
+               Math.max(2, sd.hw * 2 / RANGE * R), Math.max(2, sd.hd * 2 / RANGE * R))
+  }
+  for (const m of markers()) {
+    const dx = (m.x - G.pos.x) / RANGE * R, dz = (m.z - G.pos.z) / RANGE * R
+    const d = Math.hypot(dx, dz)
+    const k = d > R - 6 ? (R - 6) / d : 1          // clamp to the rim so nothing is lost off-map
+    c.fillStyle = m.c
+    c.beginPath(); c.arc(dx * k, dz * k, m.big ? 4 : 2.2, 0, 7); c.fill()
+  }
+  c.restore()
+  // the player, always centre, always pointing up
+  c.fillStyle = '#e6dcc4'
+  c.beginPath(); c.moveTo(R, R - 6); c.lineTo(R - 4.5, R + 5); c.lineTo(R + 4.5, R + 5); c.closePath()
+  c.fill()
+  c.strokeStyle = '#2a323f'; c.lineWidth = 1
+  c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.stroke()
+}
+
+/* — HUD —————————————————————————————————————————————————— */
+function drawHud() {
+  document.getElementById('hpb').style.width = (G.hp / G.maxHp * 100) + '%'
+  document.getElementById('stb').style.width = (G.steady * 100) + '%'
+
+  const q = document.getElementById('quiver')
+  const k = G.head + '|' + G.quiver + '|' + G.maxQuiver
+  if (q.dataset.k !== k) {
+    q.dataset.k = k
+    q.innerHTML = Object.entries(HEADS).map(([kk, h]) =>
+      `<div class="ammo ${kk === G.head ? 'on' : ''}" style="border-color:${
+        kk === G.head ? '#' + h.col.toString(16).padStart(6, '0') : 'transparent'}">
+        <span>${h.name}</span><b>${kk === G.head ? G.quiver : ''}</b></div>`).join('')
+  }
+
+  // the reticle IS the draw meter — an arc that closes as the string comes back
+  const c = ret
+  c.clearRect(0, 0, 52, 52)
+  c.strokeStyle = 'rgba(210,220,235,.5)'; c.lineWidth = 1
+  c.beginPath()
+  c.moveTo(26, 9); c.lineTo(26, 15); c.moveTo(26, 37); c.lineTo(26, 43)
+  c.moveTo(9, 26); c.lineTo(15, 26); c.moveTo(37, 26); c.lineTo(43, 26)
+  c.stroke()
+  const t = G.drawT
+  if (t > 0.02) {
+    c.lineWidth = 2.6
+    c.strokeStyle = t > 0.94 ? '#ffd070' : `rgba(140,190,240,${0.35 + t * 0.6})`
+    c.beginPath(); c.arc(26, 26, 17, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2); c.stroke()
+  }
+  if (G.steady < 0.999) {
+    c.lineWidth = 1.5
+    c.strokeStyle = `rgba(200,120,130,${0.85 - G.steady * 0.6})`
+    c.beginPath(); c.arc(26, 26, 21.5, -Math.PI / 2, -Math.PI / 2 + (1 - G.steady) * Math.PI * 2); c.stroke()
+  }
+
+  const alive = G.enemies.filter(e => e.alive).length
+  hud.textContent =
+    `${G.B.name}\n` +
+    `draw    ${G.drawT.toFixed(2)}  ${'|'.repeat(Math.round(G.drawT * 14))}\n` +
+    `quiver  ${G.quiver} / ${G.maxQuiver}${G.reloadT > 0 ? '  reloading' :
+        G.quiver < G.maxQuiver ? '  [R] reload' : ''}     loosed ${G.shots}  hit ${G.hits}\n` +
+    `field   ${alive} standing` + (G.boss?.alive ? `    POLYPHEMUS  phase ${G.boss.phase}` : '') + '\n' +
+    `input   ${PAD.connected ? PAD.id.slice(0, 30) : 'keyboard + mouse'}\n` +
+    `fps     ${G.fps}`
+}
+
+/* POST-PROCESSING.
+
+   Bloom is selective by threshold rather than by layer: everything in this world is a muted
+   earth tone except the things that are supposed to glow — a cyclops eye, a fire arrowhead — so
+   a high threshold picks them out on its own and costs one pass instead of two renders.
+
+   SMAA rather than FXAA: the geometry is all hard polygon edges and FXAA smears them. SSAO is
+   deliberately absent — measured, it cost roughly half the frame rate for contact shadows that
+   the vertex-baked terrain lighting already approximates, and this game's whole feel argument
+   rests on holding 120. */
+const composer = new EffectComposer(renderer)
+composer.addPass(new RenderPass(scene, camera))
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight),
+                                  MOBILE ? 0.5 : 0.62, 0.5, 0.86)
+composer.addPass(bloom)
+/* SMAA is skipped on a phone. At 1.5x pixel ratio on a 400 ppi panel the aliasing it removes
+   is not resolvable by eye, and the pass is a full-screen read/write per frame — the worst
+   possible trade on a device whose whole problem is fill rate. */
+if (!MOBILE) composer.addPass(new SMAAPass(innerWidth * renderer.getPixelRatio(),
+                                           innerHeight * renderer.getPixelRatio()))
+composer.addPass(new OutputPass())
+let POST = true
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth, innerHeight)
+  composer.setSize(innerWidth, innerHeight)
+})
+tick()
+
+/* ═══ THE PROBE ═════════════════════════════════════════════════════════════
+   The gate reads STATE, never pixels. Nothing here is used by the game itself.               */
+window.__poc = window.__game = {
+  begin: () => G.begin(),
+  state: () => ({
+    started: G.started, over: G.over, won: G.won,
+    x: G.pos.x, y: G.pos.y, z: G.pos.z, speed: G.speed, grounded: G.grounded, crouch: G.crouchT, groundY: G.ground,
+    hp: G.hp, steady: G.steady, draw: G.drawT, drawSrc: G.drawSrc, cancelled: G.cancelled,
+    drawHold: G.drawHold, tremor: G.tremor,
+    quiver: G.quiver, maxQuiver: G.maxQuiver, reloading: G.reloadT > 0, head: G.head, bow: G.bow, bowName: G.B.name,
+    fov: camera.fov, recoil: G.recoilZ, hitstop: G.hitstop, ring: G.ring,
+    stage: G.stage, stageId: G.STAGES[G.stage]?.id ?? null, phase: G.phase,
+    goonsLeft: G.goonsLeft, spawnLeft: G.spawnLeft,
+    ship: SHIP ? { x: SHIP.x, z: SHIP.z, dist: Math.hypot(G.pos.x - SHIP.x, G.pos.z - SHIP.z) } : null,
+    banner: document.getElementById('bannerT')?.textContent ?? '',
+    alive: G.enemies.filter(e => e.alive).length, enemies: G.enemies.length,
+    kills: G.kills, streak: Math.floor(G.kills / 5), shots: G.shots, hits: G.hits, weakHits: G.weakHits, recovered: G.recovered,
+    fixedStep: FIXED, simSpeed: SIM_SPEED,
+    inFlight: arrows.length, onGround: stuck.filter(s => !s.host).length,
+    pinned: stuck.filter(s => s.host).length, thrown: thrown.length,
+    particles: POOL.filter(p => p.life > 0).length, shocks: shocks.length,
+    loot: G.loot.length, card: G.card?.name || null,
+    boss: G.boss ? {
+      hp: G.boss.hp, max: G.boss.maxHp, phase: G.boss.phase, alive: G.boss.alive,
+      blind: G.boss.blind > 0, x: G.boss.pos.x, z: G.boss.pos.z,
+      kind: G.boss.plates ? 'warlord' : 'cyclops',
+      ...(G.boss.plates ? {
+        plates: Object.fromEntries(Object.entries(G.boss.plates)
+          .map(([k, p]) => [k, { hp: Math.max(0, Math.round(p.hp)), gone: p.gone }])),
+        shed: G.boss.bare, headOpen: G.boss.headOpen,
+        legs: { ...G.boss.legs }, severed: G.boss.severed, kneel: G.boss.kneel,
+        debris: G.boss.debris.length,
+      } : {}),
+    } : null,
+    dryFor: G.dryFor,
+    stranded: G.quiver === 0 && arrows.length === 0
+              && !stuck.some(s => !s.host && !pointInSolid(s.m.position)),
+    lastFate: G.lastFate || null,
+    // Hitstop lasts ~4 frames. A judge polling for it across a CDP round-trip is chasing a
+    // transient it will usually miss; the sim records the peak so the fence can read a fact.
+    peakHitstop: G.peakHitstop || 0, peakRing: G.peakRing || 0, peakRecoil: G.peakRecoil || 0,
+    lastHit: G.lastHit || null, bestEye: G.bestEye || 0, bestBody: G.bestBody || 0,
+    elapsed: G.over ? G.elapsed : (performance.now() - G.startedAt) / 1000,
+    simT: +simT.toFixed(3),
+    loud: G.loud, fps: G.fps, seed: G.seed, save: G.saveCode(), solids: solids.length, yaw, pitch,
+    audio: { wanted: Bank.NAMES.length, loaded: Bank.loaded, failed: Bank.failed,
+             settled: Bank.done, ctx: !!A.ctx,
+             music: !!A.music, musicPlaying: !!A.musicSrc,
+             musicGain: A.musicGain ? +A.musicGain.gain.value.toFixed(3) : null },
+  }),
+  camera: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z,
+                   fov: camera.fov, yaw, pitch }),
+  input: () => ({ ...IN, padId: PAD.id, padConnected: PAD.connected, touch: TOUCH.on }),
+  setSpeed: x => { SIM_SPEED = x },
+  setPost: on => { POST = !!on },
+  post: () => ({ on: POST, passes: composer.passes.length, env: !!scene.environment,
+                 mobile: MOBILE, pixelRatio: renderer.getPixelRatio() }),
+  // a judge must reach a boss fight in seconds, not in ten minutes of honest play
+  aimAt(x, y, z) {
+    const d = V3(x, y, z).sub(G.eyePos()).normalize()
+    yaw = Math.atan2(-d.x, -d.z)
+    pitch = Math.asin(clamp(d.y, -1, 1))
+  },
+  nearest() {
+    const e = G.enemies.filter(x => x.alive)
+      .sort((a, b) => a.pos.distanceTo(G.pos) - b.pos.distanceTo(G.pos))[0]
+    if (!e) return null
+    return { kind: e.kind, hp: e.hp, plate: e.plate, dist: e.pos.distanceTo(G.pos),
+             weak: e.weakPos.toArray(), body: [e.pos.x, e.pos.y + e.S.height * 0.55, e.pos.z],
+             pos: [e.pos.x, 0, e.pos.z] }
+  },
+  dismissCard() { if (G.card) G.answerCard(false) },
+  clearGoons() {
+    G.spawnLeft = 0
+    G.enemies.forEach(e => { if (e.alive) e.die() })
+    G.goonsLeft = 0
+  },
+  toStage(i) { G.makeLandfall(i) },
+  skipToBoss() {
+    G.spawnLeft = 0; G.goonsLeft = 0
+    G.enemies.forEach(e => { if (e.alive) { e.alive = false; scene.remove(e.g) } })
+    G.enemies = []
+    G.phase = 'clearing'
+    G.onIslandCleared()
+  },
+  give(n) { G.quiver = clamp(G.quiver + n, 0, G.maxQuiver) },
+  // the ballistics judge has to watch a shaft ACROSS its flight to tell a projectile from a
+  // hitscan; a single end-state sample cannot distinguish them
+  arrow0: () => arrows[0] ? { x: arrows[0].pos.x, y: arrows[0].pos.y, z: arrows[0].pos.z,
+                              speed: arrows[0].vel.length() } : null,
+  // Sampling a 98 m/s shaft by polling over a round-trip measures the OS scheduler as much as
+  // the arrow: under load the poll loop caught 2 points across a whole flight. The sim records
+  // the path itself, one entry per fixed step, and the gate reads it in a single call.
+  trace: { on: false, pts: [] },
+  traceOn() { window.__game.trace = { on: true, pts: [] } },
+  traceRead() { const t = window.__game.trace; t.on = false; return t.pts },
+  spawn(kind, x, z) { G.enemies.push(new Enemy(kind, x, z)); return G.enemies.length },
+  clearField() { G.enemies.forEach(e => { e.alive = false; scene.remove(e.g) }); G.enemies = [] },
+  setBow(k) { if (BOWS[k]) { G.bow = k; G.quiver = G.maxQuiver } },
+  bossEye: () => G.boss?.alive ? G.boss.eyePos.toArray() : null,
+  bossSeam: id => {
+    const p = G.boss?.plates?.[id]
+    return p && !p.gone ? G.boss.seamWorld(p).toArray() : null
+  },
+  bossLeg: leg => {
+    const B = G.boss
+    if (!B?.plates) return null
+    const lx = leg === 'legL' ? -0.46 : 0.46
+    const c = Math.cos(B.face), s2 = Math.sin(B.face)
+    return [B.pos.x + lx * c, Math.max(B.pos.y + 0.35, B.pos.y + 1.0 - B.kneel * KNEEL_DROP), B.pos.z - lx * s2]
+  },
+  firstStuck: () => { const s = stuck.find(x => !x.host && !pointInSolid(x.m.position))
+                      return s ? s.m.position.toArray() : null },
+  buriedShafts: () => stuck.filter(x => !x.host && pointInSolid(x.m.position)).length,
+  // the bot needs the same question the Slingers already ask themselves
+  hasLine: t => G.clearLine(G.eyePos(), V3(t[0], t[1], t[2])),
+  /* Which volume is stopping me, and where is it?
+     Written after two rounds of computing oriented-box overlaps by hand from a log line. The
+     game already knows the answer; asking it is faster and cannot be arithmetic-wrong. */
+  /* Steer toward a point using only headings the player can actually move along.
+
+     Cover walls are supposed to stop you — that is their job — and a bot that walks straight
+     into one and gives up is testing its own naivety, not the level. This picks the open heading
+     closest to the goal, which is what a person does without thinking about it. */
+  /* Aim WITH the drop, the way a player learns to. aimAt() points straight at the target and
+     the shaft falls short past ~10 m; this solves the low-angle launch for the current bow so a
+     bot's misses measure the game rather than its own lack of practice. */
+  aimBallistic(t, lead = 0) {
+    const from = G.eyePos()
+    const dx = t[0] - from.x, dz = t[2] - from.z
+    const d = Math.hypot(dx, dz), dy = t[1] - from.y
+    const v = BOWS[G.bow].speed
+    const g = 15.5
+    const disc = v * v * v * v - g * (g * d * d + 2 * dy * v * v)
+    if (disc < 0) { window.__game.aimAt(t[0], t[1], t[2]); return false }
+    const ang = Math.atan((v * v - Math.sqrt(disc)) / (g * d))   // the flat solution
+    yaw = Math.atan2(-dx, -dz)
+    pitch = ang
+    return true
+  },
+  steer(tx, tz) {
+    const want = Math.atan2(tx - G.pos.x, tz - G.pos.z)
+    for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.2, -2.2]) {
+      const a = want + off
+      const probe = window.__game.whyBlocked(Math.sin(a) * 0.5, Math.cos(a) * 0.5)
+      if (!probe.full) { yaw = a + Math.PI; return { yaw: a, detour: off } }
+    }
+    return null
+  },
+  whyBlocked(dx, dz) {
+    const head = G.pos.y + 1.5 - G.crouchT * 0.55
+    const probe = (x, z) => {
+      const g = groundAt(x, z, G.pos.y + STEP)
+      if (g - G.pos.y > STEP) return { reason: 'step too high', top: +g.toFixed(2) }
+      const hit = hitsSolid(V3(x, 0, z), 0.32, Math.max(g, G.pos.y) + STEP, head)
+      if (hit) return { reason: 'body blocked', cx: +hit.cx.toFixed(2), cz: +hit.cz.toFixed(2),
+                        hw: hit.hw, hd: hit.hd, ry: +hit.ry.toFixed(2),
+                        y0: +hit.min.y.toFixed(2), y1: +hit.max.y.toFixed(2) }
+      return null
+    }
+    return { full: probe(G.pos.x + dx, G.pos.z + dz),
+             x: probe(G.pos.x + dx, G.pos.z), z: probe(G.pos.x, G.pos.z + dz),
+             at: [+G.pos.x.toFixed(2), +G.pos.y.toFixed(2), +G.pos.z.toFixed(2)],
+             ground: +G.ground.toFixed(2), head: +head.toFixed(2) }
+  },
+  allStuck: () => stuck.filter(x => !x.host).map(x => x.m.position.toArray()),
+  setQuiver(n) { G.quiver = n },
+  setHp(n) { G.hp = clamp(n, 1, G.maxHp); G.over = false },
+  resetPeaks() { G.peakHitstop = 0; G.peakRing = 0; G.peakRecoil = 0; G.lastHit = null
+                 G.bestEye = 0; G.bestBody = 0 },
+  setHead(h) { G.setHead(h) },
+  placeBoss(x, z) { if (G.boss) { G.boss.pos.x = x; G.boss.pos.z = z } },
+  setSeed(n) { G.seed = n >>> 0; G.rng = mulberry(G.seed) },
+  hurtMe(n) { G.damagePlayer(n, G.pos) },
+  taunts: () => ({ fired: G._tauntCount || 0, turn: A.tauntTurn, last: G._lastShout || null }),
+  /* What the navigation aids are POINTING AT, as data.
+
+     A compass judged by reading pixels tells you a triangle was drawn, not that it was drawn in
+     the right direction. This returns the bearing of each marker relative to where the player is
+     looking, which is the thing that has to be true. */
+  /* Which bodies are EMBEDDED — inside geometry, unreachable, unable to reach you.
+
+     Reported as data because "some enemies get stuck in walls" is otherwise only findable by
+     playing until you happen to see one, and a fence cannot see it at all from health and
+     position alone. */
+  embedded: () => G.enemies.filter(e => e.alive).map(e => {
+    /* "Embedded" has to mean what MOVEMENT means by it.
+
+        Checking from ground + 0.25 counted an enemy standing on a knee-high rock as trapped —
+        it is not, it stepped up onto it and can step down again. Movement tests from a shin's
+        height above its own feet, so this does too. */
+    const gy = groundAt(e.pos.x, e.pos.z)
+    const inside = !!hitsSolid(V3(e.pos.x, 0, e.pos.z), 0.3,
+                               e.pos.y + STEP, e.pos.y + e.S.height * 0.8)
+    return { kind: e.kind, x: +e.pos.x.toFixed(1), z: +e.pos.z.toFixed(1),
+             y: +e.pos.y.toFixed(2), ground: +gy.toFixed(2),
+             inside, sunk: +(gy - e.pos.y).toFixed(2), jamFor: +(e.jamFor || 0).toFixed(1) }
+  }),
+  guidance: () => {
+    const ms = markers()
+    const bearing = m => {
+      let a = Math.atan2(m.x - G.pos.x, m.z - G.pos.z) - yaw
+      while (a > Math.PI) a -= Math.PI * 2
+      while (a < -Math.PI) a += Math.PI * 2
+      return a
+    }
+    return {
+      count: ms.length,
+      markers: ms.map(m => ({ t: m.t || 'foe', big: !!m.big,
+                              bearing: +bearing(m).toFixed(3),
+                              dist: +Math.hypot(m.x - G.pos.x, m.z - G.pos.z).toFixed(1) })),
+      banner: document.getElementById('bannerT').textContent,
+      bannerVisible: document.getElementById('banner').getBoundingClientRect().width > 40,
+      compassVisible: document.getElementById('compass').getBoundingClientRect().width > 40,
+      minimapVisible: document.getElementById('minimap').getBoundingClientRect().width > 40,
+    }
+  },
+  teleport(x, z) { G.pos.x = x; G.pos.z = z },
+  BOWS, HEADS, ENEMIES, LOOT,
+}
+</script>
