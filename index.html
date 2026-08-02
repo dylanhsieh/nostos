@@ -915,6 +915,19 @@ function column(x, z, h, r = 0.52, y0 = null) {
    because `groundAt()` samples the same function, so the player, the enemies and every arrow
    walk and land on the actual surface rather than on an implied one underneath it. Any more
    amplitude and the hand-placed masonry would start floating off it. */
+/* How much of the voyage the game is. One: the Cyclops island, and that is the whole of it.
+
+   The campaign table below holds ten. The player played them and said the later islands look
+   awful — nine stages sharing three boss frameworks with new biome paint is padding, and a short
+   game beats a padded one. This number is the whole decision; every stage transition, the ocean
+   chart, and the ending already read `STAGES.length`, so nothing else needs to know. */
+const VOYAGE_ISLANDS = 1
+
+/* Keeps the whole authored table reachable — for the gate, and so that raising the number above
+   is never a landmine — while the game plays only the first `VOYAGE_ISLANDS` of it. */
+let ALL_STAGES = []
+const voyage = list => { ALL_STAGES = list; return list.slice(0, VOYAGE_ISLANDS) }
+
 const TERRAIN_AMP = 0.62
 function terrainH(x, z) {
   /* Three octaves, and the FINE one is what you actually see.
@@ -1014,8 +1027,12 @@ function buildShip(x, z, facing = 0) {
     depth: 9.6, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2,
     curveSegments: 10,
   }), M.wood)
-  hull.rotation.y = Math.PI / 2
-  hull.position.set(0, 0.55, 4.8)
+  /* The keel runs along Z, because everything else on this ship does.
+     It was rotated 90° about Y and offset +4.8 in Z, which put a 9.7 m hull ACROSS an 8.7 m deck
+     and six metres out to one side of it. The mast, sail, rail, prow and every oar were aligned
+     to the deck; only the hull was not, so the galley read as a pile of planks. The extrusion is
+     already Z-along-keel, X-across-beam, Y-up — it needed no rotation at all, just centring. */
+  hull.position.set(0, 0.55, -4.8)
   hull.castShadow = hull.receiveShadow = true
   g.add(hull)
   // taper the ends by pinching the extrusion's outer rings
@@ -1073,15 +1090,23 @@ function buildShip(x, z, facing = 0) {
     line.position.set(sx * 0.7, 4.6, 0); line.rotation.z = sx * 0.2
     g.add(line)
   }
+  /* Oars, as ONE object each.
+
+     The shaft was a 3 m pole tilted 31° off VERTICAL — near upright, like a picket — while its
+     blade was placed independently 1.2 m outboard and 0.7 m down. They were never attached: the
+     ship grew a fence of uprights with a scatter of loose paddles lying in the sand beside it.
+     Shaft and blade now hang from one group pivoted at the oar port, so the only thing that can
+     be wrong about an oar is its angle, and there is exactly one of those to get right. */
   for (const side of [-1, 1]) for (let i = -3; i <= 3; i++) {
-    const oar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.0, 6), M.wood2)
-    oar.position.set(side * 1.35, 1.15, i * 1.2)
-    oar.rotation.set(0, 0, side * 0.55)
-    oar.castShadow = true
+    const oar = new THREE.Group()
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.6, 6), M.wood2)
+    shaft.position.y = -1.24; shaft.castShadow = true
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.66, 0.045), M.wood2)
+    blade.position.y = -2.76; blade.castShadow = true
+    oar.add(shaft, blade)
+    oar.position.set(side * 1.12, 1.46, i * 1.2)
+    oar.rotation.z = side * 1.15                 // out and 24° down — shipped, tips off the sand
     g.add(oar)
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.22), M.wood2)
-    blade.position.set(side * 2.55, 0.42, i * 1.2); blade.rotation.z = side * 0.55
-    g.add(blade)
   }
   g.position.set(x, terrainH(x, z), z); g.rotation.y = facing
   islandGroup.add(g)
@@ -1100,14 +1125,27 @@ function rockFormation(x, z, scale, seedN, shadowed = true) {
   for (let i = 0; i < n; i++) {
     const rad = scale * (0.55 + r() * 0.65)
     const geo = new THREE.DodecahedronGeometry(rad, r() > 0.6 ? 1 : 0)
-    /* Randomised VERTEX displacement, not a scaled primitive. Twelve identical dodecahedra at
-       different scales still read as twelve of the same rock; pushing each vertex along its own
-       normal gives every boulder a face, which is what stops a coastline looking stamped. */
+    /* Displaced vertices, not a scaled primitive — twelve identical dodecahedra at different
+       scales still read as twelve of the same rock, and pushing the surface about gives every
+       boulder a face, which is what stops a coastline looking stamped.
+
+       But displace by a CONTINUOUS FUNCTION OF POSITION, never by an independent draw per vertex.
+       DodecahedronGeometry is non-indexed: 108 vertex slots carry only 20 distinct corners, each
+       duplicated once per triangle touching it. Handing every copy its own random `d` pulled
+       those copies as much as 40% of the radius apart and tore the solid open along every seam —
+       the boulder shattered into floating shards with the backfaces showing through the gaps.
+       That is what "the rocks all broken" was, and it survived every check because shape is not
+       in the state. A smooth function of direction gives every copy of a corner the same answer,
+       so the surface stays welded; the phase is drawn per lobe, so no two boulders match. */
     const gp = geo.attributes.position
     const gv = new THREE.Vector3()
+    const ph = r() * 6.283
     for (let k = 0; k < gp.count; k++) {
       gv.fromBufferAttribute(gp, k)
-      const d = 1 + (r() - 0.5) * 0.34
+      const nx = gv.x / rad, ny = gv.y / rad, nz = gv.z / rad
+      const w = (Math.sin(nx * 4.1 + ph) + Math.sin(ny * 3.3 - ph * 1.3)
+               + Math.sin(nz * 4.7 + ph * 0.7)) / 3
+      const d = 1 + w * 0.3
       gp.setXYZ(k, gv.x * d, gv.y * d * 0.9, gv.z * d)
     }
     geo.computeVertexNormals()
@@ -1987,14 +2025,19 @@ const BODIES = {
     const head = new THREE.Group()
     head.position.y = h * 0.84
     g.add(head)
-    const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), M.skin)
+    const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 3), M.skin)
     skull.scale.set(1, 0.95, 0.92); skull.castShadow = true
     head.add(skull)
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.11, 0.2), c)
-    brow.position.set(0, 0.11, 0.19); brow.rotation.x = -0.16
+    // A ridge and a jaw, not two planks. This is the creature the whole game is made of — you
+    // meet fifteen of them and then a five-metre one — and a flat slab across the brow was the
+    // last thing on it still reading as a crate.
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.34, 5, 12), c)
+    brow.rotation.set(-0.16, 0, Math.PI / 2)
+    brow.position.set(0, 0.12, 0.17); brow.scale.z = 0.72
     brow.castShadow = true; head.add(brow)
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.15, 0.28), M.skin)
-    jaw.position.set(0, -0.19, 0.09); jaw.castShadow = true; head.add(jaw)
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 10), M.skin)
+    jaw.position.set(0, -0.16, 0.07); jaw.scale.set(0.92, 0.7, 0.86)
+    jaw.castShadow = true; head.add(jaw)
     // the socket: a dark recess the eye sits inside
     const socket = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), M.dark)
     socket.position.set(0, 0.01, 0.17); socket.scale.z = 0.6
@@ -3284,16 +3327,19 @@ const G = {
      Each island: land, clear fifteen lesser enemies, kill what is waiting for you, then walk
      back to your ship — or stay and pick the place over first, which is the player's call and
      not the game's. Boarding starts the crossing to the next island. */
-  /* THE VOYAGE — ten islands.
+  /* THE VOYAGE — ONE ISLAND.
 
-     Stage 1, 2, 3 and 10 are built out. Four through nine are real stages with their own biome,
-     goons and boss, mapped onto the three boss frameworks that exist (eye/blind, armour-strip,
-     limb-sever) rather than inventing six new ones badly. That is a deliberate call, recorded
-     here rather than hidden: Circe's clones and Scylla's six heads are worth building properly
-     later, and a thin version of them now would make the campaign feel padded instead of long.
+     Ten were built. The player played them and said the later ones look awful, and they were
+     right: nine islands built on three boss frameworks with swapped biome dressing is padding,
+     and padding is worse than a short game. So the voyage is the Cyclops island and nothing
+     else — land, clear the lesser cyclopes, blind Polyphemus, put out from the shore.
+
+     The other nine stay in this table because they cost nothing sitting here and because the
+     work in them is real; `VOYAGE_ISLANDS` is the single number that decides how many of them
+     the game actually is. Raise it when they are worth playing, not before.
 
      `boss` names the archetype. `bossName` and `weakLabel` are what the player is told. */
-  STAGES: [
+  STAGES: voyage([
     { id: 'cyclops', island: 'cyclops', name: 'The Isle of the Cyclopes',
       goon: 'minor_cyclops', goons: 15, boss: 'cyclops', bossName: 'Polyphemus',
       biome: 'green', vo: 'vo_stage1',
@@ -3407,7 +3453,7 @@ const G = {
            + 'Not one of them can string it.\n\n'
            + 'You have strung it every day for twenty years, in your head.',
       map: { from: [0.82, 0.60], to: [0.93, 0.62] } },
-  ],
+  ]),
 
   stage: -1, phase: 'landing',      // landing | clearing | boss | victory | sailing | execution
   goonsLeft: 0, spawnLeft: 0, spawnTimer: 0, layout: null,
@@ -3617,8 +3663,13 @@ const G = {
 
   enterVictory() {
     /* At Ithaca there is no ship to walk back to. He IS back — that is the whole word the game
-       is named after. Every other island ends by putting to sea; this one ends. */
-    if (this.stage >= this.STAGES.length - 1) return this.finishVoyage()
+       is named after. Every other island ends by putting to sea; that one ends.
+
+       Key this off WHICH island it is, not off "the last one you play". Written as an index test
+       it silently deleted the entire return leg the moment the voyage was trimmed to a single
+       island: Polyphemus fell and the run ended on the spot, with no walk back, no picking the
+       place over, and no ship. */
+    if (this.STAGES[this.stage]?.id === 'ithaca') return this.finishVoyage()
     this.phase = 'victory'
     this.banner('Return to your ship — or pick the island over first')
     this.objective('The way home is south. Take what you want with you.')
@@ -3643,7 +3694,10 @@ const G = {
 
   finishVoyage() {
     this.won = true
-    this.finish('twenty years, and the hall is quiet, and the bow is his again')
+    // the ending has to be true about the game that was actually played
+    this.finish(this.STAGES.length > 1
+      ? 'twenty years, and the hall is quiet, and the bow is his again'
+      : 'the giant is blind, the shore falls behind, and Ithaca is still west')
   },
 
   stat(k) {
@@ -4971,6 +5025,11 @@ window.__poc = window.__game = {
     }
     return out
   },
+  // what the voyage actually IS, so a judge never hardcodes a stage count again
+  stages: () => G.STAGES.map(s => s.id),
+  // and the whole authored table, so the gate can hold the held-back islands to a data standard
+  allStages: () => ALL_STAGES.map(s => ({ id: s.id, island: s.island, goon: s.goon,
+    boss: s.boss, biome: s.biome, brief: (s.brief || '').length })),
   // flatShading per material. Faceted is a deliberate look for rock and a defect on a body.
   shading: () => Object.fromEntries(Object.entries(M)
     .map(([k, m]) => [k, m.flatShading ?? null])),

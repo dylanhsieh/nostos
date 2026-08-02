@@ -1,6 +1,6 @@
 # NOSTOS — architecture
 
-One file, `index.html`, ~1,700 lines. Three.js r170 through a CDN import map; no build step, no
+One file, `index.html`. **The game is ONE island** — the Isle of the Cyclopes. Three.js r170 through a CDN import map; no build step, no
 bundler, no framework. Recorded audio lives in `sfx/`. The gate lives in `tools/`.
 
 ```
@@ -153,3 +153,28 @@ The sanctuary is now a terrace: a floor cut at 0.68 (above the 0.569 terrain pea
 under the 0.70 ceiling `groundAt` will treat as walkable), stairs up the south face and down the
 north, columns standing on the floor with their colliders raised to match, and architraves on the
 columns. Ten islands is far too much stone to eyeball; the check runs on all of them.
+
+---
+
+## Scope
+
+`VOYAGE_ISLANDS = 1`.
+
+Ten islands were built. The player played them and said the later ones look awful, and they were
+right: nine stages sharing three boss frameworks with new biome paint is padding, and a short game
+beats a padded one. The voyage is now land, clear fifteen lesser cyclopes, blind Polyphemus, walk
+back, put out from the shore.
+
+The other nine stay in the table — `voyage()` keeps the full list in `ALL_STAGES` and hands the
+game `slice(0, VOYAGE_ISLANDS)` — because the work in them is real and one number brings them
+back. Every transition already reads `STAGES.length`, so nothing else knows the difference.
+
+One rule this broke, worth remembering: `enterVictory()` skipped straight to the ending on the
+**last stage**, a rule written for Ithaca, where there genuinely is no ship to walk back to.
+Written as an index test it silently deleted the whole return leg the moment the voyage was cut to
+one island — Polyphemus fell and the run ended on the spot. It keys off the island's `id` now.
+**A rule about one specific thing must name that thing, not its position in a list.**
+
+The `warlord` and `ithaca` judge lenses were removed with the scope, not kept limping. A fence in
+front of code no player can reach reads as coverage it is not. Both notes in `judges.mjs` say
+exactly which commit should restore them.
