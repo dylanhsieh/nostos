@@ -642,7 +642,11 @@ document.body.appendChild(renderer.domElement)
 
 // sky bounce, warm ground bounce, and a low sun that rakes across the terrain so the geometry
 // has a lit side and a dark side rather than one even wash
-scene.add(new THREE.HemisphereLight(0x9db6d8, 0x6b5a3c, 0.85))
+/* Hemisphere for the sky/ground split, plus a flat ambient so nothing facing away from the sun
+   crushes to black. The hemisphere alone left the shadow side of every rock near-zero on the
+   underside, which is exactly the "flat clay" read the brief is about. */
+scene.add(new THREE.HemisphereLight(0x9db6d8, 0x6b5a3c, 0.8))
+scene.add(new THREE.AmbientLight(0xb9c6da, 0.22))
 const sun = new THREE.DirectionalLight(0xffe6bd, 2.1)
 sun.position.set(-34, 46, 26); sun.castShadow = true
 sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048)
@@ -654,7 +658,7 @@ scene.add(sun)
 const rim = new THREE.DirectionalLight(0x7fa0d8, 0.7)     // cool fill from the opposite side,
 rim.position.set(26, 14, -28); scene.add(rim)              // so shadow sides are blue, not black
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = 1.12
+renderer.toneMappingExposure = 1.2
 
 /* PBR REFLECTIONS FROM OUR OWN SKY.
 
@@ -696,13 +700,16 @@ const mat = (color, roughness = 0.92, metalness = 0, extra = {}) =>
 const M = {
   stone:   mat(0x8a8272, 0.95),
   stone2:  mat(0x6e6759, 0.97),
-  marble:  mat(0xb5aea0, 0.5, 0.05),
+  marble:  mat(0xd9d0c1, 0.4, 0.05),      // limestone/marble, per the brief
   ground:  mat(0x5a5844, 0.99),
   sea:     mat(0x1d3a4e, 0.22, 0.35),
   wood:    mat(0x53381f, 0.88),
   wood2:   mat(0x6b4a2a, 0.85),
   bronze:  mat(0xc09338, 0.26, 0.92),      // iron/bronze gear per the brief: rough .2-.4, metal .8-1
   iron:    mat(0x8a8f96, 0.32, 0.95),
+  forged:  mat(0x2a2a2a, 0.3, 0.9),        // dark forged iron: the axes, per the brief
+  clay:    mat(0xa8613c, 0.82, 0.02),      // fired terracotta for the amphorae
+  clayDk:  mat(0x2e2016, 0.7, 0.02),       // the painted bands on them
   cloth:   mat(0x5c4636, 0.96),
   skin:    mat(0xa8825f, 0.78),
   hide:    mat(0x6a5a44, 0.93),
@@ -847,13 +854,44 @@ function localise(s, x, z, out) {
   return out
 }
 function column(x, z, h, r = 0.52) {
+  /* A Doric column: stepped base, entasis in the shaft, twenty flutes, echinus and abacus.
+
+     The flutes are the point. A plain cylinder reads as a pipe from any distance; twenty shallow
+     grooves catch the low sun down one side and put the whole thing in three dimensions, which
+     is most of what makes a colonnade read as architecture rather than as bollards. */
   const g = new THREE.Group()
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r, h, 12), M.marble)
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.83, r, h, 24, 6), M.marble)
+  const sp = shaft.geometry.attributes.position
+  const v = new THREE.Vector3()
+  for (let i = 0; i < sp.count; i++) {
+    v.fromBufferAttribute(sp, i)
+    const rad = Math.hypot(v.x, v.z)
+    if (rad < 1e-4) continue
+    const a = Math.atan2(v.z, v.x)
+    // entasis: a slight swell about a third of the way up, the way they were actually cut
+    const t = (v.y + h / 2) / h
+    const swell = 1 + Math.sin(t * Math.PI) * 0.022
+    const flute = 1 - 0.05 * (0.5 + 0.5 * Math.cos(a * 20))
+    const k = swell * flute
+    sp.setX(i, Math.cos(a) * rad * k)
+    sp.setZ(i, Math.sin(a) * rad * k)
+  }
+  shaft.geometry.computeVertexNormals()
   shaft.position.y = h / 2; shaft.castShadow = shaft.receiveShadow = true
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(r * 2.5, 0.26, r * 2.5), M.marble)
-  cap.position.y = h + 0.12; cap.castShadow = true
-  g.add(shaft, cap); g.position.set(x, 0, z); islandGroup.add(g)
-  solids.push({ min: V3(x - r, 0, z - r), max: V3(x + r, h + 0.25, z + r) })
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(r * 2.6, 0.16, r * 2.6), M.marble)
+  plinth.position.y = 0.08; plinth.castShadow = plinth.receiveShadow = true
+  const torus = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.12, r * 1.2, 0.14, 20), M.marble)
+  torus.position.y = 0.23; torus.castShadow = true
+  // capital: the flared echinus under a square abacus
+  const echinus = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.35, r * 0.86, 0.26, 20), M.marble)
+  echinus.position.y = h + 0.13; echinus.castShadow = true
+  const abacus = new THREE.Mesh(new THREE.BoxGeometry(r * 2.9, 0.2, r * 2.9), M.marble)
+  abacus.position.y = h + 0.36; abacus.castShadow = true
+  g.add(plinth, torus, shaft, echinus, abacus)
+  g.position.set(x, terrainH(x, z), z); islandGroup.add(g)
+  solids.push({ cx: x, cz: z, hw: r, hd: r, ry: 0,
+                min: V3(x - r, 0, z - r), max: V3(x + r, h + 0.46, z + r) })
 }
 
 /* The ground ROLLS.
@@ -940,26 +978,96 @@ function clearIsland() {
 
 /* A beached ship: the way off every island, and the only object the victory marker points at. */
 function buildShip(x, z, facing = 0) {
+  /* A GALLEY, extruded from a hull profile.
+
+     The first version was a squashed cylinder with a box on top, which read as a bathtub. This
+     lofts the real thing: a shallow-draught hull swept from a curved section, planked in strakes
+     that catch the light separately, a raised prow with a beak, oars through the sheer, and a
+     square sail on a yard. It is the object you walk toward at the end of every island, so it
+     earns the geometry. */
   const g = new THREE.Group()
-  const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.05, 9.5, 7, 1, false), M.wood)
-  hull.rotation.set(Math.PI / 2, 0, 0); hull.position.y = 1.05
-  hull.scale.set(1, 1, 0.55)
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 8.4), M.wood2)
-  deck.position.y = 1.5
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 7.5, 7), M.wood2)
-  mast.position.y = 5.1
-  const sail = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.2), M.sail)
-  sail.position.set(0, 5.4, 0.06); sail.material.side = THREE.DoubleSide
-  const prow = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.2, 6), M.wood)
-  prow.rotation.x = -Math.PI / 2.2; prow.position.set(0, 2.1, -4.9)
-  for (const m of [hull, deck, mast, prow]) { m.castShadow = true; m.receiveShadow = true }
-  g.add(hull, deck, mast, sail, prow)
-  // oars, because a ship without them is a boat
-  for (const side of [-1, 1]) for (let i = -2; i <= 2; i++) {
-    const oar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.6), M.wood2)
-    oar.position.set(side * 1.5, 1.15, i * 1.5)
-    oar.rotation.set(0, 0, side * 0.4)
+
+  // hull: a section swept along the keel, then narrowed toward bow and stern
+  const sect = new THREE.Shape()
+  sect.moveTo(-1.35, 1.5)
+  sect.bezierCurveTo(-1.5, 0.5, -0.75, -0.35, 0, -0.4)
+  sect.bezierCurveTo(0.75, -0.35, 1.5, 0.5, 1.35, 1.5)
+  sect.lineTo(1.05, 1.5)
+  sect.bezierCurveTo(1.2, 0.55, 0.6, -0.05, 0, -0.1)
+  sect.bezierCurveTo(-0.6, -0.05, -1.2, 0.55, -1.05, 1.5)
+  sect.closePath()
+  const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(sect, {
+    depth: 9.6, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2,
+    curveSegments: 10,
+  }), M.wood)
+  hull.rotation.y = Math.PI / 2
+  hull.position.set(0, 0.55, 4.8)
+  hull.castShadow = hull.receiveShadow = true
+  g.add(hull)
+  // taper the ends by pinching the extrusion's outer rings
+  const hp = hull.geometry.attributes.position
+  for (let i = 0; i < hp.count; i++) {
+    const z2 = hp.getZ(i)                       // along the keel, 0..9.6 before rotation
+    const k = Math.min(1, Math.min(z2, 9.6 - z2) / 2.6)
+    const pinch = 0.42 + 0.58 * k
+    hp.setX(i, hp.getX(i) * pinch)
+  }
+  hull.geometry.computeVertexNormals()
+
+  // strakes: planking that catches light in bands
+  for (let i = 0; i < 4; i++) {
+    const strake = new THREE.Mesh(new THREE.TorusGeometry(1.28 - i * 0.06, 0.035, 5, 22,
+      Math.PI * 0.62), M.wood2)
+    strake.rotation.set(0, Math.PI / 2, Math.PI)
+    strake.position.set(0, 1.45 - i * 0.26, 0)
+    strake.scale.z = 3.6
+    g.add(strake)
+  }
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 8.4), M.wood2)
+  deck.position.y = 1.52; deck.receiveShadow = true; g.add(deck)
+  const rail = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.05, 5, 24), M.wood2)
+  rail.rotation.x = Math.PI / 2; rail.position.y = 1.56; rail.scale.z = 3.7
+  g.add(rail)
+
+  // the prow, raised and beaked
+  const prow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.42, 2.6, 8), M.wood)
+  prow.rotation.x = -0.5; prow.position.set(0, 1.9, -4.6); prow.castShadow = true
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.1, 7), M.forged)
+  beak.rotation.x = -Math.PI / 2; beak.position.set(0, 0.85, -5.4); beak.castShadow = true
+  const eye = new THREE.Mesh(new THREE.CircleGeometry(0.16, 12),
+    new THREE.MeshStandardMaterial({ color: 0xe8dfc4, roughness: 0.7 }))
+  eye.position.set(-1.02, 1.15, -3.6); eye.rotation.y = -Math.PI / 2
+  const eye2 = eye.clone(); eye2.position.x = 1.02; eye2.rotation.y = Math.PI / 2
+  g.add(prow, beak, eye, eye2)              // the painted eye every Greek ship carried
+
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.19, 7.6, 9), M.wood2)
+  mast.position.y = 5.2; mast.castShadow = true
+  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5, 7), M.wood2)
+  yard.rotation.z = Math.PI / 2; yard.position.y = 7.6
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.4, 8, 6), M.sail)
+  sail.material.side = THREE.DoubleSide
+  sail.position.set(0, 5.5, 0.08)
+  // a little belly in the canvas, so it is cloth and not cardboard
+  const sp = sail.geometry.attributes.position
+  for (let i = 0; i < sp.count; i++)
+    sp.setZ(i, Math.cos(sp.getX(i) / 2.3 * 1.5) * 0.34 * (1 - Math.abs(sp.getY(i)) / 2.4))
+  sail.geometry.computeVertexNormals()
+  sail.castShadow = true
+  g.add(mast, yard, sail)
+  for (const sx of [-1, 1]) {               // shrouds
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 6.6, 4), M.leather)
+    line.position.set(sx * 0.7, 4.6, 0); line.rotation.z = sx * 0.2
+    g.add(line)
+  }
+  for (const side of [-1, 1]) for (let i = -3; i <= 3; i++) {
+    const oar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.0, 6), M.wood2)
+    oar.position.set(side * 1.35, 1.15, i * 1.2)
+    oar.rotation.set(0, 0, side * 0.55)
+    oar.castShadow = true
     g.add(oar)
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.22), M.wood2)
+    blade.position.set(side * 2.55, 0.42, i * 1.2); blade.rotation.z = side * 0.55
+    g.add(blade)
   }
   g.position.set(x, terrainH(x, z), z); g.rotation.y = facing
   islandGroup.add(g)
@@ -977,7 +1085,19 @@ function rockFormation(x, z, scale, seedN, shadowed = true) {
   const lobes = []
   for (let i = 0; i < n; i++) {
     const rad = scale * (0.55 + r() * 0.65)
-    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), r() > 0.5 ? M.stone : M.stone2)
+    const geo = new THREE.DodecahedronGeometry(rad, r() > 0.6 ? 1 : 0)
+    /* Randomised VERTEX displacement, not a scaled primitive. Twelve identical dodecahedra at
+       different scales still read as twelve of the same rock; pushing each vertex along its own
+       normal gives every boulder a face, which is what stops a coastline looking stamped. */
+    const gp = geo.attributes.position
+    const gv = new THREE.Vector3()
+    for (let k = 0; k < gp.count; k++) {
+      gv.fromBufferAttribute(gp, k)
+      const d = 1 + (r() - 0.5) * 0.34
+      gp.setXYZ(k, gv.x * d, gv.y * d * 0.9, gv.z * d)
+    }
+    geo.computeVertexNormals()
+    const m = new THREE.Mesh(geo, r() > 0.5 ? M.stone : M.stone2)
     const ox = (r() - 0.5) * scale * 1.5, oz = (r() - 0.5) * scale * 1.5
     m.position.set(ox, rad * (0.45 + r() * 0.3), oz)
     m.rotation.set(r() * 3, r() * 3, r() * 3)
@@ -1626,22 +1746,47 @@ const bow = (() => {
   nocked.add(shaft, tipM, fletch)
   g.add(nocked)
 
-  // the string hand — the one piece of Odysseus you can see, and it is what sells the pull
+  /* HANDS WITH FINGERS.
+
+     They are the only part of Odysseus permanently on screen, and a solid block for a palm is
+     the most visible piece of "unfinished" left in the frame. Each hand is a palm with curled
+     digits and an opposed thumb, built from small capsules — cheap, and the read at arm's length
+     is completely different. Kept slim on purpose: at 0.66 m from the eye an anatomically honest
+     forearm is a slab across the whole corner of the screen. */
+  const digit = (parent, len, rad, x, y, z, rx, ry = 0) => {
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(rad, len, 3, 6), M.skin)
+    m.position.set(x, y, z); m.rotation.set(rx, ry, 0)
+    parent.add(m); return m
+  }
   const handG = new THREE.Group()
-  // kept slim: at 0.66 m from the eye a "realistic" forearm is a slab across the whole corner
-  const fist = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, 0.07), M.skin)
-  const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.029, 0.2, 7), M.skin)
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.06), M.skin)
+  const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.029, 0.2, 8), M.skin)
   fore.rotation.x = Math.PI / 2; fore.position.z = 0.13
-  const bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.034, 0.075, 8), M.leather)
+  const bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.034, 0.075, 10), M.leather)
   bracer.rotation.x = Math.PI / 2; bracer.position.z = 0.16
-  handG.add(fist, fore, bracer)
+  handG.add(palm, fore, bracer)
+  for (let i = 0; i < 3; i++) {              // three fingers hooked round the string
+    const y = 0.02 - i * 0.02
+    digit(handG, 0.028, 0.0102, 0.005, y, -0.03, 1.15)
+    digit(handG, 0.022, 0.0092, 0.005, y - 0.011, -0.05, 2.0)
+  }
+  digit(handG, 0.032, 0.0118, -0.021, 0.015, -0.02, 0.7, 0.5)      // the thumb
   g.add(handG)
 
-  const bowHand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.075, 0.062), M.skin)
-  bowHand.position.set(0, -0.012, 0.026)
-  const bowFore = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.033, 0.26, 7), M.skin)
+  const bowHandG = new THREE.Group()
+  bowHandG.add(new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.068, 0.048), M.skin))
+  for (let i = 0; i < 4; i++) {              // four fingers wrapping the grip
+    const y = 0.025 - i * 0.017
+    digit(bowHandG, 0.024, 0.0102, 0.004, y, 0.028, -1.35)
+    digit(bowHandG, 0.019, 0.0092, -0.011, y, 0.043, -2.2)
+  }
+  digit(bowHandG, 0.028, 0.0118, 0.015, -0.023, 0.02, -0.6, -0.6)
+  bowHandG.position.set(0, -0.012, 0.028)
+  const bowFore = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.033, 0.26, 8), M.skin)
   bowFore.rotation.set(Math.PI / 2, 0, 0); bowFore.position.set(0.028, -0.05, 0.17)
-  g.add(bowHand, bowFore)
+  const bowBracer = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.09, 10), M.leather)
+  bowBracer.rotation.set(Math.PI / 2, 0, 0); bowBracer.position.set(0.028, -0.05, 0.1)
+  g.add(bowHandG, bowFore, bowBracer)
 
   view.add(g)
   return { g, limbs, stringGeo, nocked, handG, REST, BENDW }
@@ -1972,21 +2117,42 @@ const BODIES = {
 
   /* the older three keep the plain rig — they are not island goons, and a plain body is the
      right look for a drowned thrall */
+  /* The shared human rig, in capsules.
+
+     This was the last body still stacked out of boxes, and it is not a spare part — the Ithaca
+     suitors are built from it, so fifteen of them stand in the final room of the game. A limb
+     with a rounded end reads as a limb from any angle; a box reads as a box. */
   generic(g, S, kind) {
     const h = S.height, c = M[S.colour]
     const parts = {}
-    limb(g, 0.5, h * 0.34, 0.3, c, 0, h * 0.62, 0)
-    limb(g, 0.44, h * 0.12, 0.28, c, 0, h * 0.44, 0)
-    limb(g, 0.26, 0.28, 0.26, M.skin, 0, h * 0.88, 0)
-    parts.legL = limb(g, 0.17, h * 0.42, 0.17, M.dark, -0.13, h * 0.21, 0)
-    parts.legR = limb(g, 0.17, h * 0.42, 0.17, M.dark, 0.13, h * 0.21, 0)
-    parts.armL = limb(g, 0.14, h * 0.36, 0.14, c, -0.33, h * 0.62, 0)
-    parts.armR = limb(g, 0.14, h * 0.36, 0.14, c, 0.33, h * 0.62, 0)
-    if (kind === 'sentinel') {
-      parts.plateM = limb(g, 0.62, h * 0.4, 0.4, M.bronze, 0, h * 0.62, 0)
-      limb(g, 0.34, 0.2, 0.34, M.bronze, 0, h * 0.99, 0)
+    const cap = (r, len, mat, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mat)
+      m.position.set(x, y, z); m.castShadow = true; g.add(m); return m
     }
-    if (kind === 'slinger') limb(g, 0.06, 0.5, 0.06, M.hide, 0.4, h * 0.5, 0.1)
+    parts.legL = cap(0.085, h * 0.24, M.dark, -0.12, h * 0.22, 0)
+    parts.legR = cap(0.085, h * 0.24, M.dark, 0.12, h * 0.22, 0)
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.17, h * 0.3, 12), c)
+    trunk.position.y = h * 0.58; trunk.scale.z = 0.74
+    trunk.castShadow = trunk.receiveShadow = true; g.add(trunk)
+    cap(0.15, h * 0.06, c, 0, h * 0.44, 0.02)                       // hips
+    parts.armL = cap(0.062, h * 0.17, M.skin, -0.28, h * 0.6, 0)
+    parts.armR = cap(0.062, h * 0.17, M.skin, 0.28, h * 0.6, 0)
+    cap(0.055, h * 0.15, M.skin, -0.3, h * 0.42, 0.02)              // forearms
+    cap(0.055, h * 0.15, M.skin, 0.3, h * 0.42, 0.02)
+    cap(0.05, 0.05, M.skin, 0, h * 0.77, 0)                         // neck
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.115, 1), M.skin)
+    head.position.y = h * 0.87; head.scale.y = 1.12; head.castShadow = true; g.add(head)
+    if (kind === 'sentinel') {
+      parts.plateM = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, h * 0.34, 12), M.bronze)
+      parts.plateM.position.y = h * 0.6; parts.plateM.scale.z = 0.76
+      parts.plateM.castShadow = true; g.add(parts.plateM)
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8, 0, 6.3, 0, 1.8), M.bronze)
+      helm.position.y = h * 0.885; helm.castShadow = true; g.add(helm)
+    }
+    if (kind === 'slinger') {
+      const sling = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 5, 12, 4), M.hide)
+      sling.position.set(0.34, h * 0.5, 0.08); sling.rotation.y = 1.2; g.add(sling)
+    }
     return parts
   },
 }
@@ -2003,7 +2169,7 @@ class Enemy {
         relief: terrain reaches 0.84 m and a shin clears 0.62, so an enemy standing at 0 on
         ground of 0.7 found every direction "too high to climb" and never moved again. They read
         as stuck inside the scenery, could not be reached, and could not reach you. */
-    this.pos = V3(x, groundAt(x, z), z); this.knock = V3()
+    this.pos = V3(x, groundAt(x, z, 1.2), z); this.knock = V3()
     /* Refuse to exist inside a wall.
 
        Every caller used to be trusted to pick a clear spot, so a spot picked by anything other
@@ -2187,7 +2353,7 @@ class Enemy {
               const a = k / 8 * Math.PI * 2
               const px = this.pos.x + Math.cos(a) * ring * 0.8
               const pz = this.pos.z + Math.sin(a) * ring * 0.8
-              const gy = groundAt(px, pz)
+              const gy = groundAt(px, pz, this.pos.y + 1.2)
               if (!hitsSolid(V3(px, 0, pz), 0.45, gy + 0.2, gy + S.height * 0.8)) {
                 this.pos.set(px, gy, pz); this.jamFor = 0; freed = true; break
               }
@@ -2237,28 +2403,89 @@ class Enemy {
 class Cyclops {
   constructor() {
     this.hp = 900; this.maxHp = 900; this.phase = 1
-    this.pos = V3(arena.x, groundAt(arena.x, arena.z - 8), arena.z - 8); this.face = 0
+    this.pos = V3(arena.x, groundAt(arena.x, arena.z - 8, 1.2), arena.z - 8); this.face = 0
     this.timer = 2.5; this.gait = 0; this.blind = 0
     this.lastHeard = V3(arena.x, 0, arena.z + 10)
     this.alive = true
     const g = new THREE.Group(); this.g = g
     const H = 5.2
-    this.legL = limb(g, 0.72, H * 0.42, 0.72, M.hide, -0.44, H * 0.21, 0)
-    this.legR = limb(g, 0.72, H * 0.42, 0.72, M.hide, 0.44, H * 0.21, 0)
-    limb(g, 1.9, H * 0.34, 1.15, M.hide, 0, H * 0.6, 0)
-    limb(g, 2.24, 0.3, 1.25, M.hide, 0, H * 0.755, 0)          // shoulders, so he has a yoke
-    limb(g, 0.5, 0.26, 0.5, M.skin, 0, H * 0.795, 0)           // a neck, so the head is a HEAD
-    // Without the gap the head merged into the torso and the eye read as a lamp on a crate.
-    this.headG = new THREE.Group(); this.headG.position.y = H * 0.885; g.add(this.headG)
-    limb(this.headG, 1.02, 0.88, 0.92, M.skin, 0, 0, 0)
-    limb(this.headG, 1.1, 0.17, 0.24, M.hide, 0, 0.3, 0.4)     // a heavy brow over the eye
-    limb(this.headG, 0.78, 0.3, 0.5, M.skin, 0, -0.42, 0.22)   // jaw
-    this.armL = limb(g, 0.44, H * 0.44, 0.44, M.skin, -1.2, H * 0.58, 0)
-    this.armR = limb(g, 0.44, H * 0.44, 0.44, M.skin, 1.2, H * 0.58, 0)
-    this.eyeM = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), M.eye)
-    this.eyeM.position.set(0, 0.05, 0.44); this.headG.add(this.eyeM)
+    /* POLYPHEMUS.
+
+       The lesser cyclopes were rebuilt out of capsules and left their king as a stack of crates,
+       which is the worst possible place to leave one — he is the first boss, and the longest a
+       player has yet spent looking at a single object. Same anatomy as his kin, at five metres:
+       capsule limbs, a barrel chest tapering to the waist, a hunched trapezius, and a faceted
+       skull with the eye SUNK into a socket rather than pasted on the front.
+
+       The eye is layered — wet sclera, emissive iris that bloom finds on its own, dark pupil —
+       because it is simultaneously the thing you identify him by and the thing you must hit. */
+    const cap = (r, len, mat, x, y, z, rx = 0) => {
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 5, 12), mat)
+      m.position.set(x, y, z); m.rotation.x = rx
+      m.castShadow = true; g.add(m); return m
+    }
+    this.legL = cap(0.36, H * 0.26, M.hide, -0.5, H * 0.24, 0)
+    this.legR = cap(0.36, H * 0.26, M.hide, 0.5, H * 0.24, 0)
+    cap(0.4, 0.14, M.hide, -0.5, H * 0.06, 0.1)                 // feet
+    cap(0.4, 0.14, M.hide, 0.5, H * 0.06, 0.1)
+
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 0.68, H * 0.3, 14, 1), M.hide)
+    chest.position.y = H * 0.58; chest.scale.z = 0.78
+    chest.castShadow = chest.receiveShadow = true; g.add(chest)
+    const gut = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 9), M.hide)
+    gut.position.set(0, H * 0.4, 0.1); gut.scale.set(1, 0.82, 0.88)
+    gut.castShadow = true; g.add(gut)
+    const hunch = new THREE.Mesh(new THREE.SphereGeometry(0.78, 12, 9), M.hide)
+    hunch.position.set(0, H * 0.72, -0.14); hunch.scale.set(1.45, 0.58, 0.95)
+    hunch.castShadow = true; g.add(hunch)
+
+    this.armL = cap(0.28, H * 0.2, M.skin, -1.2, H * 0.58, 0)
+    this.armR = cap(0.28, H * 0.2, M.skin, 1.2, H * 0.58, 0)
+    cap(0.24, H * 0.18, M.skin, -1.3, H * 0.33, 0.06)           // forearms, hanging long
+    cap(0.24, H * 0.18, M.skin, 1.3, H * 0.33, 0.06)
+    for (const sx of [-1.32, 1.32]) {
+      const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), M.skin)
+      fist.position.set(sx, H * 0.15, 0.08); fist.castShadow = true; g.add(fist)
+    }
+    // a hide wrap and a rope belt: he is a herdsman, and the game should say so
+    const kilt = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.9, 0.8, 12, 1, true), M.leather)
+    kilt.material.side = THREE.DoubleSide
+    kilt.position.y = H * 0.38; kilt.castShadow = true; g.add(kilt)
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.07, 6, 16), M.leather)
+    belt.rotation.x = Math.PI / 2; belt.position.y = H * 0.46; g.add(belt)
+    for (const sx of [-1, 1]) {                                  // shoulder straps
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.9, 0.06), M.leather)
+      strap.position.set(sx * 0.42, H * 0.62, 0.4); strap.rotation.z = sx * 0.22
+      g.add(strap)
+    }
+
+    this.headG = new THREE.Group(); this.headG.position.y = H * 0.87; g.add(this.headG)
+    const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), M.skin)
+    skull.scale.set(1, 0.98, 0.94); skull.castShadow = true; this.headG.add(skull)
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.2, 0.34), M.hide)
+    brow.position.set(0, 0.22, 0.4); brow.rotation.x = -0.2
+    brow.castShadow = true; this.headG.add(brow)
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.3, 0.56), M.skin)
+    jaw.position.set(0, -0.4, 0.22); jaw.castShadow = true; this.headG.add(jaw)
+    const beard = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.7, 8), M.dark)
+    beard.position.set(0, -0.66, 0.16); beard.rotation.x = Math.PI; this.headG.add(beard)
+    // the socket: a dark recess the eye sits inside, which is what makes it an eye
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10), M.dark)
+    socket.position.set(0, 0.04, 0.34); socket.scale.z = 0.6; this.headG.add(socket)
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12),
+      new THREE.MeshPhysicalMaterial({ color: 0xe8ddc4, roughness: 0.07, metalness: 0,
+                                       clearcoat: 1, clearcoatRoughness: 0.05 }))
+    sclera.position.set(0, 0.04, 0.4); this.headG.add(sclera)
+    this.eyeM = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffc65a, emissive: 0xffa018,
+                                       emissiveIntensity: 1.8, roughness: 0.35 }))
+    this.eyeM.position.set(0, 0.05, 0.55); this.headG.add(this.eyeM)
+    this.pupilM = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0x140806 }))
+    this.pupilM.position.set(0, 0.05, 0.63); this.headG.add(this.pupilM)
     this.eyeLight = new THREE.PointLight(0xffc060, 2.4, 16)
-    this.eyeLight.position.copy(this.eyeM.position); this.headG.add(this.eyeLight)
+    this.eyeLight.position.set(0, 0.05, 0.6); this.headG.add(this.eyeLight)
+
     this.bar = makeBar(); this.bar.group.scale.set(3.4, 3.4, 1)
     this.bar.group.position.y = H + 1.3; g.add(this.bar.group)
     g.position.copy(this.pos); scene.add(g)
@@ -2301,7 +2528,10 @@ class Cyclops {
     this.timer -= dt
     if (this.blind > 0) this.blind -= dt
     const blinded = this.blind > 0
-    this.eyeM.material = blinded ? M.dark : M.eye
+    // blinded: the iris goes out, the pupil blows wide, the socket reads empty
+    this.eyeM.material.emissiveIntensity = blinded ? 0 : 1.8 + Math.sin(tNow * 2.2) * 0.25
+    this.eyeM.material.color.setHex(blinded ? 0x3a2a20 : 0xffc65a)
+    this.pupilM.scale.setScalar(blinded ? 1.9 : 1)
     this.eyeLight.intensity = blinded ? 0 : 2.4
 
     // BLIND: he walks to the last loud thing. Sprinting is loud; a drawn walk is not.
@@ -2371,7 +2601,7 @@ class Warlord {
   constructor() {
     this.maxHp = 420; this.hp = this.maxHp        // head health — only reachable once bare
     this.phase = 1
-    this.pos = V3(arena.x, groundAt(arena.x, arena.z - 6), arena.z - 6); this.face = 0
+    this.pos = V3(arena.x, groundAt(arena.x, arena.z - 6, 1.2), arena.z - 6); this.face = 0
     this.timer = 2.4; this.gait = 0; this.alive = true
     this.kneel = 0                                // 0 upright, 1 down on the ruined leg
     this.legs = { legL: 0, legR: 0 }              // accumulated damage on a BARE leg
@@ -2678,7 +2908,7 @@ const AXE_COUNT = 12
 class Antinous {
   constructor() {
     this.maxHp = 300; this.hp = this.maxHp
-    this.pos = V3(0, groundAt(0, -24), -24); this.face = Math.PI
+    this.pos = V3(0, groundAt(0, -24, 1.2), -24); this.face = Math.PI
     this.alive = true; this.phase = 1; this.timer = 3
     this.shielded = true
     this.threaded = 0            // rings crossed by the arrow currently in flight
@@ -2733,15 +2963,25 @@ class Antinous {
     for (let i = 0; i < AXE_COUNT; i++) {
       const z = z0 + i * dz
       const grp = new THREE.Group()
-      const helve = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 7), M.wood2)
+      /* A forged axe, not a stick with a hoop. The helve tapers, the head is a wedge with a
+         hammer poll behind it, and the ring is the hole THROUGH the helve — which is what the
+         feat is actually about. Dark forged iron, per the brief. */
+      const helve = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.058, 1.5, 9), M.wood2)
       helve.position.y = 0.75; helve.castShadow = true
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.34), M.iron)
-      blade.position.set(0, 1.42, 0.1); blade.castShadow = true
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 20),
-        new THREE.MeshStandardMaterial({ color: 0xb08432, roughness: 0.4, metalness: 0.85 }))
-      ring.rotation.y = Math.PI / 2          // the hole faces down the line
-      ring.position.y = y
-      grp.add(helve, blade, ring)
+      const cheek = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.3, 8), M.forged)
+      cheek.position.y = 1.5; cheek.castShadow = true
+      const bit = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.24, 0.34, 4, 1, false), M.forged)
+      bit.rotation.set(Math.PI / 2, 0, Math.PI / 4)
+      bit.position.set(0, 1.5, 0.24); bit.scale.y = 0.34; bit.castShadow = true
+      const poll = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.16), M.forged)
+      poll.position.set(0, 1.5, -0.16); poll.castShadow = true
+      // the helve-ring: a collar with a real hole, facing down the line of the hall
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.042, 10, 24), M.forged.clone())
+      ring.rotation.y = Math.PI / 2
+      ring.position.y = y; ring.castShadow = true
+      const bind = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.012, 6, 20), M.leather)
+      bind.rotation.y = Math.PI / 2; bind.position.y = y + 0.05
+      grp.add(helve, cheek, bit, poll, ring, bind)
       grp.position.set(0, groundAt(0, z), z)
       islandGroup.add(grp)
       this.axes.push({ z, y, ring, grp, lit: false })
@@ -2898,7 +3138,13 @@ const STEP = 0.62          // how high a shin can clear without jumping
    the whole approach is built around, and the player was stopped dead at the bottom of it. Worse,
    arrows that landed on top of the steps counted as recoverable while being permanently out of
    reach — the game believed you had ammunition you could never pick up. */
-function groundAt(x, z, ceil = Infinity) {
+/* `ceil` defaults to KNEE HEIGHT, not infinity.
+
+   Defaulting to Infinity meant "the top of anything at all over this spot", so a body spawning
+   beside a seven-metre column was placed on top of the column and stood in the sky. Every caller
+   that legitimately wants a high surface passes its own ceiling; a caller that forgets one wants
+   the floor, which is what this now gives them. */
+function groundAt(x, z, ceil = 0.7) {
   /* `ceil` is a HARD lid: only surfaces at or below it count as floor.
 
      Getting this wrong was subtle and expensive. Passing `y + 3` so an arrow could "find the
@@ -3511,11 +3757,33 @@ const G = {
     const tier = r < 0.08 ? 'named' : r < 0.3 ? 'kept' : r < 0.62 ? 'wound' : 'common'
     const pool = LOOT.filter(l => l.rare === tier)
     const item = (pool.length ? pool : LOOT)[Math.floor(this.rng() * (pool.length || LOOT.length))]
-    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0),
-      new THREE.MeshBasicMaterial({ color: RARITY[item.rare].c }))
-    m.position.set(at.x, 0.6, at.z); scene.add(m)
-    const light = new THREE.PointLight(new THREE.Color(RARITY[item.rare].c), 1.2, 5)
-    light.position.copy(m.position); scene.add(light)
+    /* Loot is an amphora, turned on a lathe from a real profile.
+
+       A floating octahedron is a placeholder that reads as a placeholder; a storage jar reads as
+       something somebody owned, which is the whole point of loot whose rarity IS provenance. The
+       rarity colour moves to a painted band and a light rather than tinting the whole object. */
+    const m = new THREE.Group()
+    const prof = []
+    for (const [r, y] of [[0.02, 0], [0.09, 0.02], [0.13, 0.08], [0.16, 0.2], [0.15, 0.32],
+                          [0.10, 0.42], [0.06, 0.48], [0.075, 0.52], [0.055, 0.55]])
+      prof.push(new THREE.Vector2(r, y))
+    const jar = new THREE.Mesh(new THREE.LatheGeometry(prof, 14), M.clay)
+    jar.castShadow = true
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.163, 0.07, 14, 1, true),
+      new THREE.MeshStandardMaterial({ color: RARITY[item.rare].c, roughness: 0.6,
+                                       emissive: new THREE.Color(RARITY[item.rare].c),
+                                       emissiveIntensity: 0.5, side: THREE.DoubleSide }))
+    band.position.y = 0.22
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.045, 0.03, 12), M.clayDk)
+    for (const side of [-1, 1]) {                          // the two handles
+      const h = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 5, 10, Math.PI * 1.2), M.clay)
+      h.position.set(side * 0.1, 0.4, 0); h.rotation.set(0, Math.PI / 2, side * 1.5)
+      h.castShadow = true; m.add(h)
+    }
+    m.add(jar, band, foot)
+    m.position.set(at.x, groundAt(at.x, at.z) + 0.02, at.z); scene.add(m)
+    const light = new THREE.PointLight(new THREE.Color(RARITY[item.rare].c), 1.4, 5.5)
+    light.position.copy(m.position); light.position.y += 0.4; scene.add(light)
     this.loot.push({ item, m, light, t: 0 })
     A.drop()
   },
@@ -3938,8 +4206,9 @@ function step(dt) {
   for (let i = G.loot.length - 1; i >= 0; i--) {
     const L = G.loot[i]
     L.t += dt
-    L.m.rotation.y = L.t * 2
-    L.m.position.y = 0.6 + Math.sin(L.t * 2.6) * 0.07
+    L.m.rotation.y = L.t * 0.9
+    // it sits ON the ground and breathes, rather than bobbing in the air like a pickup icon
+    L.m.position.y = groundAt(L.m.position.x, L.m.position.z) + 0.02 + Math.sin(L.t * 2.2) * 0.02
     L.light.position.copy(L.m.position)
     if (Math.hypot(G.pos.x - L.m.position.x, G.pos.z - L.m.position.z) < 1.7) {
       scene.remove(L.m); scene.remove(L.light)
@@ -4363,8 +4632,13 @@ function drawMinimap() {
   c.save()
   c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.clip()
   c.fillStyle = '#0d1219'; c.fillRect(0, 0, S, S)
-  // island mass under the player, rotated so the map is heading-up
-  c.translate(R, R); c.rotate(-yaw)
+  /* NORTH-UP, with the player marker rotating.
+
+     It used to be heading-up, which keeps "forward" at the top of the map and is fine for
+     driving — but it means the map itself swings every time you turn and nothing on it tells
+     you which way you are pointing. North-up holds the island still and lets the arrow carry the
+     heading, which is the question actually being asked: where am I facing? */
+  c.translate(R, R)
   c.fillStyle = '#1c2430'
   c.beginPath(); c.arc(-G.pos.x / RANGE * R, -G.pos.z / RANGE * R, (WORLD - 6) / RANGE * R, 0, 7)
   c.fill()
@@ -4385,10 +4659,22 @@ function drawMinimap() {
     c.beginPath(); c.arc(dx * k, dz * k, m.big ? 4 : 2.2, 0, 7); c.fill()
   }
   c.restore()
-  // the player, always centre, always pointing up
+  /* The player: an ARROW with a shaft and flights, not a bare triangle — it has an obvious
+     back as well as a front, so the heading reads instantly and at a glance. It turns; the
+     island does not. */
+  c.save()
+  c.translate(R, R); c.rotate(-yaw)
+  c.strokeStyle = '#e6dcc4'; c.lineWidth = 2; c.lineCap = 'round'
+  c.beginPath(); c.moveTo(0, 6); c.lineTo(0, -5); c.stroke()          // shaft
   c.fillStyle = '#e6dcc4'
-  c.beginPath(); c.moveTo(R, R - 6); c.lineTo(R - 4.5, R + 5); c.lineTo(R + 4.5, R + 5); c.closePath()
-  c.fill()
+  c.beginPath(); c.moveTo(0, -9); c.lineTo(-4.2, -1.5); c.lineTo(0, -3.4)
+  c.lineTo(4.2, -1.5); c.closePath(); c.fill()                        // head
+  c.beginPath(); c.moveTo(0, 6.5); c.lineTo(-3, 3.5); c.moveTo(0, 6.5); c.lineTo(3, 3.5)
+  c.stroke()                                                          // flights
+  c.restore()
+  // and a compass letter, so north-up is stated rather than assumed
+  c.fillStyle = '#8b95a3'; c.font = '9px ui-monospace, monospace'; c.textAlign = 'center'
+  c.fillText('N', R, 12)
   c.strokeStyle = '#2a323f'; c.lineWidth = 1
   c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.stroke()
 }
