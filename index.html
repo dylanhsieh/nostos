@@ -697,26 +697,37 @@ renderer.toneMappingExposure = 1.2
 const mat = (color, roughness = 0.92, metalness = 0, extra = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true, ...extra })
 
+/* Smooth-shaded twin, and the single most important line in this block.
+
+   Flat shading was applied to EVERYTHING, which is correct for a faceted boulder and catastrophic
+   for a body: it discards the vertex normals, so a CapsuleGeometry renders as a twelve-sided prism
+   and a sphere as a geodesic lump. Every limb in this game was rebuilt out of capsules and the
+   player still reported "the first boss is all cube" — twice — because the geometry changed and
+   the SHADING never did. Rock, ground and scrub keep their facets on purpose. Anything that is
+   flesh, cloth, worked metal, fired clay or dressed stone gets smooth normals. */
+const smat = (color, roughness = 0.92, metalness = 0, extra = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: false, ...extra })
+
 const M = {
-  stone:   mat(0x8a8272, 0.95),
+  stone:   mat(0x8a8272, 0.95),            // faceted on purpose — the cliffs and boulders
   stone2:  mat(0x6e6759, 0.97),
-  marble:  mat(0xd9d0c1, 0.4, 0.05),      // limestone/marble, per the brief
   ground:  mat(0x5a5844, 0.99),
-  sea:     mat(0x1d3a4e, 0.22, 0.35),
-  wood:    mat(0x53381f, 0.88),
-  wood2:   mat(0x6b4a2a, 0.85),
-  bronze:  mat(0xc09338, 0.26, 0.92),      // iron/bronze gear per the brief: rough .2-.4, metal .8-1
-  iron:    mat(0x8a8f96, 0.32, 0.95),
-  forged:  mat(0x2a2a2a, 0.3, 0.9),        // dark forged iron: the axes, per the brief
-  clay:    mat(0xa8613c, 0.82, 0.02),      // fired terracotta for the amphorae
-  clayDk:  mat(0x2e2016, 0.7, 0.02),       // the painted bands on them
-  cloth:   mat(0x5c4636, 0.96),
-  skin:    mat(0xa8825f, 0.78),
-  hide:    mat(0x6a5a44, 0.93),
-  dark:    mat(0x2b2620, 0.95),
-  leather: mat(0x3a2a1c, 0.82),
-  sail:    mat(0xcfc3a4, 0.9),
   scrub:   mat(0x4c5a35, 0.98),
+  marble:  smat(0xd9d0c1, 0.4, 0.05),      // limestone/marble, per the brief — dressed, so smooth
+  sea:     smat(0x1d3a4e, 0.22, 0.35),
+  wood:    smat(0x53381f, 0.88),
+  wood2:   smat(0x6b4a2a, 0.85),
+  bronze:  smat(0xc09338, 0.26, 0.92),     // iron/bronze gear per the brief: rough .2-.4, metal .8-1
+  iron:    smat(0x8a8f96, 0.32, 0.95),
+  forged:  smat(0x2a2a2a, 0.3, 0.9),       // dark forged iron: the axes, per the brief
+  clay:    smat(0xa8613c, 0.82, 0.02),     // fired terracotta for the amphorae
+  clayDk:  smat(0x2e2016, 0.7, 0.02),      // the painted bands on them
+  cloth:   smat(0x5c4636, 0.96),
+  skin:    smat(0xa8825f, 0.78),
+  hide:    smat(0x6a5a44, 0.93),
+  dark:    smat(0x2b2620, 0.95),
+  leather: smat(0x3a2a1c, 0.82),
+  sail:    smat(0xcfc3a4, 0.9),
   eye:     new THREE.MeshBasicMaterial({ color: 0xffd070 }),
   weak:    new THREE.MeshBasicMaterial({ color: 0xff6a4a }),
   blood:   new THREE.MeshBasicMaterial({ color: 0x8e2029 }),
@@ -853,7 +864,7 @@ function localise(s, x, z, out) {
   out.z = -dx * sn + dz * c
   return out
 }
-function column(x, z, h, r = 0.52) {
+function column(x, z, h, r = 0.52, y0 = null) {
   /* A Doric column: stepped base, entasis in the shaft, twenty flutes, echinus and abacus.
 
      The flutes are the point. A plain cylinder reads as a pipe from any distance; twenty shallow
@@ -889,9 +900,12 @@ function column(x, z, h, r = 0.52) {
   const abacus = new THREE.Mesh(new THREE.BoxGeometry(r * 2.9, 0.2, r * 2.9), M.marble)
   abacus.position.y = h + 0.36; abacus.castShadow = true
   g.add(plinth, torus, shaft, echinus, abacus)
-  g.position.set(x, terrainH(x, z), z); islandGroup.add(g)
+  // a column stands on the terrain unless it stands on a floor, and then it must stand on the
+  // floor — its collider has to move with it or you get an invisible shin-high stump
+  const base = y0 ?? terrainH(x, z)
+  g.position.set(x, base, z); islandGroup.add(g)
   solids.push({ cx: x, cz: z, hw: r, hd: r, ry: 0,
-                min: V3(x - r, 0, z - r), max: V3(x + r, h + 0.46, z + r) })
+                min: V3(x - r, base, z - r), max: V3(x + r, base + h + 0.46, z + r) })
 }
 
 /* The ground ROLLS.
@@ -1161,12 +1175,33 @@ const ISLANDS = {
   cyclops(seedN) {
     const r = mulberry(seedN)
     shoreline(seedN)
-    for (const [x, z] of [[-9, 12], [9, 12], [-9, 2], [9, 2], [-15, 7], [15, 7]]) column(x, z, 4.4)
-    block(0, 0.11, 23.0, 28, 0.22, 4, M.marble)
-    block(0, 0.22, 20.6, 27, 0.45, 4, M.marble)
-    block(0, 0.22, 17, 26, 0.45, 5, M.marble)
-    block(0, 0.62, 19.4, 22, 0.45, 3, M.marble)
-    block(0, 3.5, 21.5, 26, 0.7, 4, M.marble)
+    /* THE SANCTUARY — a stylobate, a stair onto it, columns standing on it, architraves on them.
+
+       What was here instead: four courses 26–28 m wide, 4–5 m deep and 0.22 m tall, which are
+       not steps but plazas at slightly different heights, and one 26 m lintel hanging at y 3.5
+       over the stair with its nearest column ten metres behind it. From the landing the lintel
+       filled a third of the screen with two flat bars — a lit face over a shadowed underside —
+       and the courses stacked into stripes below. It read as a rendering fault. It was masonry
+       placed where nothing could hold it.
+
+       Two numbers pin the floor height. Terrain under the footprint peaks at 0.569, so it must
+       clear that; and `groundAt`'s default ceiling is 0.70 — a surface above that is not a floor
+       to anything that does not pass its own ceiling, so bodies placed on it read as hovering
+       1.3 m in the air. 0.68 satisfies both. Every slab is sunk to −0.70 so none of them hangs.
+
+       And it is a TERRACE, not a plinth: the first cut put a 0.9 m cliff on the north face and
+       the walk to Polyphemus stopped dead at its lip. You climb it from the landing and you walk
+       back down the far side, ~0.14 a course, against the 0.62 a shin can clear. */
+    const FLOOR = 0.68, SUNK = -0.7
+    const slab = (y, z, w, d) => block(0, (y + SUNK) / 2, z, w, y - SUNK, d, M.marble)
+    slab(FLOOR, 9.7, 34, 21.4)                                  // the floor itself, z −1 … 20.4
+    // 16 m, not 24 — sand either side is what tells you it is a stair and not another floor
+    for (let i = 0; i < 3; i++) slab(0.40 + i * 0.14, 23.4 - i * 1.2, 16 - i * 0.6, 1.2)
+    for (let i = 0; i < 3; i++) slab(0.54 - i * 0.14, -1.6 - i * 1.2, 16 - i * 0.6, 1.2)
+    for (const [x, z] of [[-9, 12], [9, 12], [-9, 2], [9, 2], [-15, 7], [15, 7]])
+      column(x, z, 4.4, 0.52, FLOOR)
+    // the abacus tops out at FLOOR + 4.86; the beams sit on it, spanning the two rows
+    for (const cz of [2, 12]) block(0, FLOOR + 5.17, cz, 20, 0.62, 1.9, M.marble)
     for (const [x, z, w, ry] of [[-13, -1, 6, 0.1], [-5.5, -2.5, 5, 0.5], [4, -2.5, 5, -0.5],
                                  [13, -1, 6, -0.1], [-10, -9, 6, 1.15], [0, -10.5, 7, 0],
                                  [10, -9, 6, -1.15]])
@@ -2419,8 +2454,9 @@ class Cyclops {
 
        The eye is layered — wet sclera, emissive iris that bloom finds on its own, dark pupil —
        because it is simultaneously the thing you identify him by and the thing you must hit. */
+    // he is the largest thing the player will ever stand under, so he gets the segment budget
     const cap = (r, len, mat, x, y, z, rx = 0) => {
-      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 5, 12), mat)
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 8, 20), mat)
       m.position.set(x, y, z); m.rotation.x = rx
       m.castShadow = true; g.add(m); return m
     }
@@ -2429,9 +2465,19 @@ class Cyclops {
     cap(0.4, 0.14, M.hide, -0.5, H * 0.06, 0.1)                 // feet
     cap(0.4, 0.14, M.hide, 0.5, H * 0.06, 0.1)
 
-    const chest = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 0.68, H * 0.3, 14, 1), M.hide)
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 0.68, H * 0.3, 24, 1), M.hide)
     chest.position.y = H * 0.58; chest.scale.z = 0.78
     chest.castShadow = chest.receiveShadow = true; g.add(chest)
+    for (const sx of [-1, 1]) {                                  // deltoids: no hard step arm-to-torso
+      const delt = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12), M.skin)
+      delt.position.set(sx * 1.02, H * 0.68, 0); delt.scale.set(1, 0.9, 0.85)
+      delt.castShadow = true; g.add(delt)
+    }
+    // ONE broad pectoral shelf. Two spheres side by side gave a hulking man breasts — the mass
+    // wanted is a slab across the ribs, so it is one squashed sphere, wide and shallow.
+    const pec = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 12), M.hide)
+    pec.position.set(0, H * 0.63, 0.28); pec.scale.set(1.9, 0.62, 0.62)
+    pec.castShadow = true; g.add(pec)
     const gut = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 9), M.hide)
     gut.position.set(0, H * 0.4, 0.1); gut.scale.set(1, 0.82, 0.88)
     gut.castShadow = true; g.add(gut)
@@ -2454,19 +2500,22 @@ class Cyclops {
     const belt = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.07, 6, 16), M.leather)
     belt.rotation.x = Math.PI / 2; belt.position.y = H * 0.46; g.add(belt)
     for (const sx of [-1, 1]) {                                  // shoulder straps
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.9, 0.06), M.leather)
-      strap.position.set(sx * 0.42, H * 0.62, 0.4); strap.rotation.z = sx * 0.22
-      g.add(strap)
+      const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 1.0, 8), M.leather)
+      strap.position.set(sx * 0.46, H * 0.63, 0.52); strap.rotation.z = sx * 0.24
+      strap.scale.z = 0.5; g.add(strap)
     }
 
     this.headG = new THREE.Group(); this.headG.position.y = H * 0.87; g.add(this.headG)
-    const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), M.skin)
+    const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 3), M.skin)
     skull.scale.set(1, 0.98, 0.94); skull.castShadow = true; this.headG.add(skull)
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.2, 0.34), M.hide)
-    brow.position.set(0, 0.22, 0.4); brow.rotation.x = -0.2
+    // a heavy brow ridge, laid across the face as a capsule rather than nailed on as a plank
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.72, 6, 14), M.hide)
+    brow.rotation.set(-0.2, 0, Math.PI / 2)
+    brow.position.set(0, 0.24, 0.34); brow.scale.z = 0.75
     brow.castShadow = true; this.headG.add(brow)
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.3, 0.56), M.skin)
-    jaw.position.set(0, -0.4, 0.22); jaw.castShadow = true; this.headG.add(jaw)
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12), M.skin)
+    jaw.position.set(0, -0.34, 0.18); jaw.scale.set(0.92, 0.7, 0.86)
+    jaw.castShadow = true; this.headG.add(jaw)
     const beard = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.7, 8), M.dark)
     beard.position.set(0, -0.66, 0.16); beard.rotation.x = Math.PI; this.headG.add(beard)
     // the socket: a dark recess the eye sits inside, which is what makes it an eye
@@ -4863,6 +4912,68 @@ window.__poc = window.__game = {
   trace: { on: false, pts: [] },
   traceOn() { window.__game.trace = { on: true, pts: [] } },
   traceRead() { const t = window.__game.trace; t.on = false; return t.pts },
+  /* A geometry census of a living body. The player has reported "still all cube" twice about a
+     class whose source clearly reads CapsuleGeometry, because a mesh can be replaced in one place
+     and left alone in another, and nothing in the state a judge reads mentions shape at all. This
+     is the fence: count what the scene graph actually holds, and refuse a body that is mostly
+     boxes. It is the cheapest true statement about how something looks. */
+  parts(which = 'boss') {
+    const src = which === 'boss' ? G.boss?.g : G.enemies.find(e => e.alive)?.g
+    if (!src) return null
+    const n = { total: 0, box: 0 }
+    src.traverse(o => {
+      if (!o.isMesh || !o.geometry) return
+      const t = o.geometry.type.replace('Geometry', '')
+      n[t] = (n[t] || 0) + 1; n.total++
+      if (t === 'Box') n.box++
+    })
+    n.boxShare = n.total ? +(n.box / n.total).toFixed(2) : 0
+    return n
+  },
+  /* Every mesh with a huge footprint, wherever it is. Screenshots of stage 1 show flat slabs
+     hanging in the sky in sand and sea colours — geometry from somewhere else that outlived its
+     scene. Nothing in the game state mentions them, so they survived every judge. A big flat
+     thing far from the ground is worth naming. */
+  slabs(minSpan = 60) {
+    const out = [], sc = new THREE.Vector3(), wp = new THREE.Vector3()
+    scene.traverse(o => {
+      if (!o.isMesh || !o.geometry || !o.visible) return
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
+      const bb = o.geometry.boundingBox; if (!bb) return
+      o.getWorldScale(sc); o.getWorldPosition(wp)
+      const sx = (bb.max.x - bb.min.x) * Math.abs(sc.x), sy = (bb.max.y - bb.min.y) * Math.abs(sc.y)
+      const sz = (bb.max.z - bb.min.z) * Math.abs(sc.z)
+      if (Math.max(sx, sz) < minSpan) return
+      out.push({ n: o.name || o.geometry.type, span: +Math.max(sx, sz).toFixed(0), thick: +sy.toFixed(1),
+                 x: +wp.x.toFixed(1), y: +wp.y.toFixed(1), z: +wp.z.toFixed(1),
+                 col: o.material?.color ? '#' + o.material.color.getHexString() : '-' })
+    })
+    return out
+  },
+  /* Masonry with nothing under it. A 26 m lintel was sitting 3.5 m up with its nearest column ten
+     metres away; from the spawn it filled a third of the screen with two flat bars and read as a
+     rendering fault. No state check mentions it, and it shipped. A solid whose underside is well
+     clear of the ground needs something below it — another solid's top, within reach. Ten islands
+     is far too much stone to eyeball. */
+  floaters(gap = 0.4) {
+    const out = []
+    for (const s of solids) {
+      const foot = s.min.y, g = groundAt(s.cx, s.cz, Infinity)
+      if (foot - g <= 1.2) continue                       // resting on, or near, the ground
+      let held = false
+      for (const o of solids) {
+        if (o === s || o.max.y > foot + gap || o.max.y < foot - gap) continue
+        // does o sit under any part of s's footprint?
+        if (Math.abs(o.cx - s.cx) < s.hw + o.hw && Math.abs(o.cz - s.cz) < s.hd + o.hd) { held = true; break }
+      }
+      if (!held) out.push({ x: +s.cx.toFixed(1), z: +s.cz.toFixed(1), foot: +foot.toFixed(2),
+                            top: +s.max.y.toFixed(2), w: +(s.hw * 2).toFixed(1), d: +(s.hd * 2).toFixed(1) })
+    }
+    return out
+  },
+  // flatShading per material. Faceted is a deliberate look for rock and a defect on a body.
+  shading: () => Object.fromEntries(Object.entries(M)
+    .map(([k, m]) => [k, m.flatShading ?? null])),
   spawn(kind, x, z) { G.enemies.push(new Enemy(kind, x, z)); return G.enemies.length },
   clearField() { G.enemies.forEach(e => { e.alive = false; scene.remove(e.g) }); G.enemies = [] },
   setBow(k) { if (BOWS[k]) { G.bow = k; G.quiver = G.maxQuiver } },

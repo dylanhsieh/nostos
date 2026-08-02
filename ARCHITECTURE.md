@@ -118,3 +118,38 @@ wall against ~87 s serial. Serial judging is how a gate becomes something you st
 stacked in the top-left corner, whose scene rendered as midnight with every light on, whose bow
 limbs were square in cross-section and read as a brown pole, and whose Polyphemus had no neck so
 his eye looked like a lamp on a crate. None of that is visible from state. Render it and look.
+
+---
+
+## Shape
+
+The player reported "the first boss is still all cube" twice about a class whose source had
+*already* been rebuilt out of `CapsuleGeometry`. Both reports were correct and the geometry was
+never the problem:
+
+```js
+const mat = (color, r, m, extra) =>
+  new THREE.MeshStandardMaterial({ ..., flatShading: true, ...extra })   // EVERY material
+```
+
+Flat shading discards vertex normals. A capsule with twenty radial segments renders as a
+twenty-sided prism; a sphere renders as a geodesic lump. The mesh census said 8 capsules and 0
+boxes while the screen showed a crate. Faceting is the right look for a boulder and a defect on a
+body, so `mat()` (stone, ground, scrub) and `smat()` (flesh, cloth, worked metal, fired clay,
+dressed stone) are now separate, and the `sculpt` judge asserts which is which.
+
+The same lens holds the other two things nothing else can see:
+
+| check | what it refuses |
+|---|---|
+| `parts(which)` | a body more than a third boxes, or with fewer than six capsule limbs |
+| `shading()` | flesh flat-shaded, or rock smooth-shaded |
+| `floaters()` | masonry whose underside is >1.2 m clear of the ground with nothing holding it |
+
+`floaters()` came from a 26 m × 4 m lintel sitting at y 3.5 with its nearest column ten metres
+behind it. From the spawn it hung across the sky as two flat bars — a lit face over a shadowed
+underside — and read as a *rendering fault*. It was masonry placed where nothing could hold it.
+The sanctuary is now a terrace: a floor cut at 0.68 (above the 0.569 terrain peak beneath it,
+under the 0.70 ceiling `groundAt` will treat as walkable), stairs up the south face and down the
+north, columns standing on the floor with their colliders raised to match, and architraves on the
+columns. Ten islands is far too much stone to eyeball; the check runs on all of them.
