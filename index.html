@@ -330,7 +330,8 @@ const Bank = {
           // the hero's own voice, in a subfolder
           'voice/odysseus_a', 'voice/odysseus_b', 'voice/odysseus_c', 'voice/invincible',
           'twang', 'execute',
-          'voice/vo_intro', 'voice/vo_stage1', 'voice/vo_stage2'],
+          'voice/vo_intro', 'voice/vo_stage1', 'voice/vo_stage2',
+          'voice/vo_stage3', 'voice/vo_ithaca'],
   buf: {}, loaded: 0, failed: 0, done: false, ready: null,
   load(ctx) { return this.ready ??= this._load(ctx) },
   async _load(ctx) {
@@ -1114,6 +1115,76 @@ const ISLANDS = {
     return { spawnZone: { x: 0, z: 33 }, bossAt: { x: arena.x, z: arena.z - 6 },
              goonRing: { cx: 0, cz: -4, r0: 13, r1: 32 } }
   },
+
+  /* III — the Laestrygonian harbour. A narrow inlet of black glass with cliffs on both sides,
+     which is the whole horror of the chapter: a perfect anchorage you cannot get out of. The
+     player fights up the throat of it. */
+  volcanic(seedN) {
+    const r = mulberry(seedN)
+    shoreline(seedN)
+    // the two cliff walls of the inlet, closing as you go north
+    for (let i = 0; i < 13; i++) {
+      const z = 30 - i * 5.4
+      const inset = 15 + i * 1.1
+      for (const sx of [-1, 1]) {
+        block(sx * inset, 3.4, z, 7, 6.8 + (i % 3) * 1.6, 6, M.stone2, sx * 0.2 + i * 0.1)
+        if (i % 2 === 0) rockFormation(sx * (inset - 4.5), z + 2, 2.2 + r() * 1.4, seedN + i * 31)
+      }
+    }
+    // obsidian shelves on the harbour floor — cover, and something to break line of sight behind
+    for (let i = 0; i < 11; i++) {
+      const a = r() * 6.28
+      block(Math.sin(a) * (5 + r() * 9), 0.7, -6 + Math.cos(a) * 16, 4 + r() * 3, 1.4, 1.1,
+            M.stone2, r() * 3)
+    }
+    // the head of the harbour: where Antiphates comes down
+    for (let i = 0; i < 16; i++) {
+      if (i === 4 || i === 5) continue
+      const a = i / 16 * Math.PI * 2
+      block(arena.x + Math.cos(a) * (arena.r + 1), 3.6, arena.z + Math.sin(a) * (arena.r + 1),
+            8, 7.2, 4, M.stone2, a)
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2 + 0.3
+      rockFormation(arena.x + Math.cos(a) * 12, arena.z + Math.sin(a) * 12, 2.1, seedN + 700 + i)
+    }
+    buildShip(0, 41, 0)
+    return { spawnZone: { x: 0, z: 33 }, bossAt: { x: arena.x, z: arena.z - 5 },
+             goonRing: { cx: 0, cz: -6, r0: 11, r1: 26 } }
+  },
+
+  /* X — ITHACA. Not an island to cross: a hall to clear. Colonnade down both sides, a long
+     floor, the great hearth, and the twelve axes set in a line down the middle of it. */
+  ithaca(seedN) {
+    const r = mulberry(seedN)
+    shoreline(seedN)
+    // the palace floor
+    block(0, -0.06, 0, 46, 0.3, 62, M.marble)
+    // colonnades
+    for (let i = 0; i < 11; i++) {
+      const z = 26 - i * 5.4
+      column(-15, z, 7.2, 0.68)
+      column(15, z, 7.2, 0.68)
+    }
+    // side walls behind the columns, and the far end
+    for (const sx of [-1, 1]) block(sx * 21, 3.4, 0, 2.2, 6.8, 60, M.marble)
+    block(0, 3.4, -31, 44, 6.8, 2.2, M.marble)
+    // the entrance steps at the south
+    block(0, 0.16, 30.5, 30, 0.34, 5, M.marble)
+    block(0, 0.5, 33.4, 26, 0.34, 3, M.marble)
+    // long tables the suitors take cover behind
+    for (let i = 0; i < 6; i++) {
+      const z = 20 - i * 7
+      block(-8.5, 0.62, z, 3.2, 1.24, 5, M.wood)
+      block(8.5, 0.62, z, 3.2, 1.24, 5, M.wood)
+    }
+    // the hearth
+    block(0, 0.35, 6, 5, 0.7, 5, M.stone2)
+    buildShip(0, 44, 0)
+    return { spawnZone: { x: 0, z: 28 }, bossAt: { x: 0, z: -24 },
+             goonRing: { cx: 0, cz: 2, r0: 8, r1: 24 },
+             axes: true }
+  },
 }
 
 /* ═══ CONTENT TABLES ════════════════════════════════════════════════════════
@@ -1162,6 +1233,17 @@ const ENEMIES = {
                range: 2.1, plate: 40,
                weak: { at: [0, 1.06, 0.1], r: 0.18, mult: 3.0, label: 'armour seam' },
                behaviour: 'advance', colour: 'bronze', mass: 1.9 },
+  /* Stage 3's fifteen. Laestrygonians are giants who hunt people: bigger and slower than a
+     cyclops, armoured across the chest, and the soft place is the throat above it. */
+  cannibal: { name: 'Laestrygonian', hp: 96, speed: 2.6, armour: 3, height: 2.5, melee: 22,
+              range: 2.4, plate: 30,
+              weak: { at: [0, 2.16, 0.14], r: 0.19, mult: 3.2, label: 'throat' },
+              behaviour: 'rush', colour: 'hide', mass: 2.2 },
+  /* Ithaca's fifteen. Not soldiers — rich men with hunting gear who have never been shot at,
+     which is why they break and run for cover the moment one of them falls. */
+  suitor: { name: 'Suitor', hp: 54, speed: 3.0, armour: 0, height: 1.8, ranged: 9, range: 17,
+            weak: { at: [0, 1.6, 0.09], r: 0.17, mult: 3.4, label: 'throat' },
+            behaviour: 'cover', colour: 'cloth', mass: 0.9 },
   thrall: { name: 'Sea-Thrall', hp: 62, speed: 3.4, armour: 0, height: 1.78, melee: 14, range: 1.9,
             weak: { at: [0, 1.52, 0], r: 0.2, mult: 3.2, label: 'throat' },
             behaviour: 'rush', colour: 'hide', mass: 1 },
@@ -1846,6 +1928,48 @@ const BODIES = {
     return parts
   },
 
+  /* A LAESTRYGONIAN. A cyclops build scaled up and given two eyes and a chest plate — the
+     silhouette says "bigger cyclops", which is exactly the read you want on the island where
+     the giants turn out to be worse than the one you already fought. */
+  cannibal(g, S) {
+    const parts = BODIES.minor_cyclops(g, S)
+    g.scale.setScalar(S.height / 2.1)
+    // the single eye becomes two, so it is a different creature and not a recolour
+    if (parts.eyeIris) {
+      parts.eyeIris.position.x = -0.09
+      parts.eyePupil.position.x = -0.09
+      const iris2 = parts.eyeIris.clone(); iris2.material = parts.eyeIris.material
+      iris2.position.x = 0.09
+      const pup2 = parts.eyePupil.clone(); pup2.position.x = 0.09
+      parts.head.add(iris2, pup2)
+      parts.eyeIris2 = iris2
+    }
+    const bib = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.34, S.height * 0.28, 10), M.iron)
+    bib.position.y = S.height * 0.5 / (S.height / 2.1); bib.scale.z = 0.7
+    bib.castShadow = true
+    g.add(bib)
+    parts.plateM = bib
+    return parts
+  },
+
+  /* A SUITOR. No armour, good clothes, a hunting bow he is not very good with. The wine cup is
+     the tell: these are not soldiers, and the game should say so before they open fire. */
+  suitor(g, S) {
+    const parts = BODIES.generic(g, S, 'suitor')
+    const h = S.height
+    const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.3, h * 0.42, 8, 1, true), M.blood)
+    cloak.material = new THREE.MeshStandardMaterial({ color: 0x7a2f3a, roughness: 0.85,
+                                                      side: THREE.DoubleSide })
+    cloak.position.set(0, h * 0.6, -0.06); cloak.castShadow = true
+    g.add(cloak)
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.04, 0.09, 8), M.bronze)
+    cup.position.set(0.34, h * 0.5, 0.06); g.add(cup)
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.017, 5, 12, Math.PI * 1.15), M.wood2)
+    bow.position.set(-0.3, h * 0.58, 0.04); bow.rotation.y = Math.PI / 2
+    g.add(bow)
+    return parts
+  },
+
   /* the older three keep the plain rig — they are not island goons, and a plain body is the
      right look for a drowned thrall */
   generic(g, S, kind) {
@@ -2509,6 +2633,219 @@ class Warlord {
   }
 }
 
+/* ── Antiphates, king of the Laestrygonians ──────────────────────────────────
+   The Warlord's armour puzzle, played at a different tempo. He is bigger, slower to anger and
+   faster once angry, wears less plate but heals none of it, and throws rocks the whole time.
+   Reusing the framework here is deliberate: it is the second time the player meets a
+   strip-cripple-strike boss, and a familiar grammar with a new accent is how a campaign teaches
+   without lecturing.                                                                          */
+class Antiphates extends Warlord {
+  constructor() {
+    super()
+    this.maxHp = 520; this.hp = this.maxHp
+    this.g.scale.setScalar(1.22)
+    // black-glass colouring, and a heavier brow, so he is not the Warlord in a different hat
+    this.g.traverse(o => {
+      if (o.isMesh && o.material === M.bronze) o.material = M.iron
+      if (o.isMesh && o.material === M.hide) o.material = M.stone2
+    })
+    for (const id in this.plates) this.plates[id].hp *= 0.8      // less plate, more meat
+  }
+  update(dt, pp) {
+    super.update(dt, pp)
+    if (!this.alive) return
+    // he throws constantly — the harbour is a shooting gallery and you are in it
+    if (this.rockT === undefined) this.rockT = 2
+    this.rockT -= dt
+    if (this.rockT <= 0 && !this.severed) {
+      G.boulder(V3(this.pos.x, this.pos.y + 3.4, this.pos.z), pp)
+      this.rockT = 2.6 + Math.random() * 1.6
+    }
+  }
+}
+
+/* ── ANTINOUS, and the twelve axes ───────────────────────────────────────────
+   The climax the whole premise points at.
+
+   Twelve axe-heads set in a line down the hall, each with a ring in its helve. Penelope's test
+   was to string the bow and send ONE arrow through all twelve, and that is exactly the mechanic:
+   a single shaft must cross every ring in order. Miss one and the line resets and you draw again.
+
+   It works because it is the only shot in the game that asks for the thing the bow has been
+   teaching for two islands — a full draw, a flat trajectory, and a line held true — and because
+   Antinous cannot be touched until it is done, so there is no way to brute-force past it.      */
+const AXE_COUNT = 12
+class Antinous {
+  constructor() {
+    this.maxHp = 300; this.hp = this.maxHp
+    this.pos = V3(0, groundAt(0, -24), -24); this.face = Math.PI
+    this.alive = true; this.phase = 1; this.timer = 3
+    this.shielded = true
+    this.threaded = 0            // rings crossed by the arrow currently in flight
+    this.best = 0                // the furthest any single shaft has ever got
+    this.gait = 0
+
+    const g = new THREE.Group(); this.g = g
+    const H = 2.0
+    const cap = (r, len, mat, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat)
+      m.position.set(x, y, z); m.castShadow = true; g.add(m); return m
+    }
+    this.legL = cap(0.1, H * 0.22, M.cloth, -0.15, H * 0.23, 0)
+    this.legR = cap(0.1, H * 0.22, M.cloth, 0.15, H * 0.23, 0)
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, H * 0.32, 10), M.cloth)
+    trunk.position.y = H * 0.58; trunk.scale.z = 0.75; trunk.castShadow = true; g.add(trunk)
+    this.armL = cap(0.07, H * 0.18, M.skin, -0.32, H * 0.6, 0)
+    this.armR = cap(0.07, H * 0.18, M.skin, 0.32, H * 0.6, 0)
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 1), M.skin)
+    head.position.y = H * 0.87; head.scale.y = 1.1; head.castShadow = true; g.add(head)
+    // a rich man's cloak and a circlet: he is the loudest of them, not the strongest
+    const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.36, H * 0.5, 9, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x6d1f2c, roughness: 0.8, side: THREE.DoubleSide }))
+    cloak.position.set(0, H * 0.6, -0.07); cloak.castShadow = true; g.add(cloak)
+    const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.017, 6, 14), M.bronze)
+    circlet.rotation.x = Math.PI / 2; circlet.position.y = H * 0.94; g.add(circlet)
+
+    // the shield: a visible dome that is the reason you cannot simply shoot him
+    this.shield = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14),
+      new THREE.MeshPhysicalMaterial({ color: 0x8fd0ff, transparent: true, opacity: 0.2,
+        roughness: 0.1, metalness: 0, transmission: 0.6, side: THREE.DoubleSide }))
+    this.shield.position.y = 1.3
+    g.add(this.shield)
+
+    this.bar = makeBar(); this.bar.group.scale.set(2.4, 2.4, 1)
+    this.bar.group.position.y = H + 1.0; g.add(this.bar.group)
+    g.position.copy(this.pos); scene.add(g)
+
+    this.buildAxes()
+  }
+
+  buildAxes() {
+    /* Twelve helve-rings in a straight line down the hall, all at the same height, all facing
+       the shooter. Straight and level on purpose: the feat is difficult enough without asking
+       the player to solve a curve. */
+    this.axes = []
+    /* Ring height is set to the shooter's EYE, not to a convenient waist height. At 1.35 the
+       arrow left the bow 0.3 m above the line and only fell onto it halfway down the hall — the
+       first ring passed 0.298 against a 0.3 tolerance, which is a coin flip dressed as a feat.
+       Level with the eye, the shaft starts on the line and stays on it. */
+    const z0 = -3, dz = -1.75, y = 1.64
+    for (let i = 0; i < AXE_COUNT; i++) {
+      const z = z0 + i * dz
+      const grp = new THREE.Group()
+      const helve = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 7), M.wood2)
+      helve.position.y = 0.75; helve.castShadow = true
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.34), M.iron)
+      blade.position.set(0, 1.42, 0.1); blade.castShadow = true
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 20),
+        new THREE.MeshStandardMaterial({ color: 0xb08432, roughness: 0.4, metalness: 0.85 }))
+      ring.rotation.y = Math.PI / 2          // the hole faces down the line
+      ring.position.y = y
+      grp.add(helve, blade, ring)
+      grp.position.set(0, groundAt(0, z), z)
+      islandGroup.add(grp)
+      this.axes.push({ z, y, ring, grp, lit: false })
+    }
+    this.ringY = y
+  }
+
+  get eyePos() { return V3(this.pos.x, this.pos.y + 1.74, this.pos.z) }
+
+  /* Called for every arrow substep. Returns true if this shaft has now threaded them all. */
+  thread(a, b) {
+    if (!this.shielded) return false
+    for (let i = 0; i < this.axes.length; i++) {
+      const ax = this.axes[i]
+      // crossing the ring's PLANE, between the two ends of this sweep
+      if ((a.z - ax.z) * (b.z - ax.z) > 0) continue
+      const t = (ax.z - a.z) / ((b.z - a.z) || 1e-9)
+      const x = a.x + (b.x - a.x) * t
+      const y = a.y + (b.y - a.y) * t
+      const through = Math.hypot(x - 0, y - (groundAt(0, ax.z) + ax.y)) < 0.33
+      if (!through) {                        // clipped the helve: the line is broken
+        if (this.threaded > 0) this.breakLine()
+        return false
+      }
+      if (i !== this.threaded) { this.breakLine(); return false }   // out of order
+      this.threaded++
+      ax.lit = true
+      ax.ring.material.emissive = new THREE.Color(0xffb020)
+      ax.ring.material.emissiveIntensity = 2.4
+      this.best = Math.max(this.best, this.threaded)
+      A.click()
+      G.banner(`Threading the axes — ${this.threaded} of ${AXE_COUNT}`)
+      if (this.threaded >= AXE_COUNT) { this.breakShield(); return true }
+    }
+    return false
+  }
+  breakLine() {
+    if (this.threaded === 0) return
+    this.threaded = 0
+    for (const ax of this.axes) {
+      ax.lit = false
+      ax.ring.material.emissiveIntensity = 0
+    }
+    A.dry()
+    G.banner(`The line is broken — thread all ${AXE_COUNT} with one shaft`)
+  }
+  breakShield() {
+    this.shielded = false
+    this.shield.visible = false
+    A.execute(); A.roar(); PAD.rumble(1, 0.9, 700)
+    G.shake = 0.4
+    for (const ax of this.axes) { ax.ring.material.emissive = new THREE.Color(0xffd070) }
+    G.say('twelve axes, one shaft — the hall goes silent')
+    G.banner('Antinous is open — end it')
+  }
+
+  hurt(dmg, weak) {
+    if (!this.alive) return 0
+    if (this.shielded) { A.impact('plate', 0.3); return 0 }
+    const d = weak ? dmg * 2.4 : Math.max(1, dmg * 0.35)
+    this.hp -= d
+    if (weak) A.weak()
+    this.phase = this.hp > this.maxHp * 0.5 ? 1 : 2
+    if (this.hp <= 0) this.die()
+    return d
+  }
+  die() {
+    this.alive = false
+    this.g.rotation.x = -1.4; this.g.position.y = 0.4
+    G.onBossDead()
+  }
+  update(dt, pp) {
+    if (!this.alive) return
+    this.timer -= dt
+    const to = V3().subVectors(pp, this.pos); to.y = 0
+    const dist = to.length()
+    // shielded he stands his ground and taunts; opened, he runs for his life
+    const spd = this.shielded ? 0 : 3.2
+    if (!this.shielded && dist < 26) {
+      const away = to.clone().normalize().multiplyScalar(-spd * dt)
+      const t = V3(this.pos.x + away.x, 0, this.pos.z + away.z)
+      if (!hitsSolid(t, 0.5)) { this.pos.x = t.x; this.pos.z = t.z }
+      this.gait += dt * spd * 2
+    }
+    if (this.timer <= 0 && dist < 30) {
+      G.slingStone(this.eyePos, this.shielded ? 8 : 12)
+      this.timer = this.shielded ? 2.4 : 1.5
+    }
+    this.pos.y = groundAt(this.pos.x, this.pos.z, this.pos.y + 1.2)
+    const fa = Math.atan2(to.x, to.z)
+    this.face += Math.atan2(Math.sin(fa - this.face), Math.cos(fa - this.face)) * Math.min(1, dt * 3)
+    this.g.position.set(this.pos.x, this.pos.y, this.pos.z)
+    this.g.rotation.y = this.face
+    const sw = Math.sin(this.gait) * 0.4
+    this.legL.rotation.x = sw; this.legR.rotation.x = -sw
+    if (this.shielded) {
+      this.shield.material.opacity = 0.16 + Math.sin(tNow * 2.2) * 0.06
+      this.shield.rotation.y += dt * 0.4
+    }
+    this.bar.set(this.hp / this.maxHp, this.shielded ? 1 - this.best / AXE_COUNT : 0)
+    this.bar.group.quaternion.copy(camera.quaternion)
+  }
+}
+
 /* ═══ PROJECTILES ═══════════════════════════════════════════════════════════
    Arrows are OBJECTS: they fly, they drop, they land, and you pick them up again. Nothing is
    hitscan — §20 forbids it, and the travel time is most of the weapon's character.            */
@@ -2652,29 +2989,131 @@ const G = {
      Each island: land, clear fifteen lesser enemies, kill what is waiting for you, then walk
      back to your ship — or stay and pick the place over first, which is the player's call and
      not the game's. Boarding starts the crossing to the next island. */
+  /* THE VOYAGE — ten islands.
+
+     Stage 1, 2, 3 and 10 are built out. Four through nine are real stages with their own biome,
+     goons and boss, mapped onto the three boss frameworks that exist (eye/blind, armour-strip,
+     limb-sever) rather than inventing six new ones badly. That is a deliberate call, recorded
+     here rather than hidden: Circe's clones and Scylla's six heads are worth building properly
+     later, and a thin version of them now would make the campaign feel padded instead of long.
+
+     `boss` names the archetype. `bossName` and `weakLabel` are what the player is told. */
   STAGES: [
     { id: 'cyclops', island: 'cyclops', name: 'The Isle of the Cyclopes',
-      goon: 'minor_cyclops', goons: 15, boss: 'polyphemus',
-      landfall: 'Ithaca is west. This island is not.',
+      goon: 'minor_cyclops', goons: 15, boss: 'cyclops', bossName: 'Polyphemus',
       biome: 'green', vo: 'vo_stage1',
+      landfall: 'Ithaca is west. This island is not.',
+      clearTask: 'Eliminate the lesser cyclopes',
+      bossTask: 'Follow the map north — find Polyphemus',
       brief: 'The stores are empty. The first land they find rises green out of the water, and\n'
            + 'there are caves in the hills, and goats, and no smoke from any hearth.\n\n'
            + 'They go ashore to forage.\n\n'
            + 'The caves are not empty.',
-      clearTask: 'Eliminate the lesser cyclopes',
-      bossTask: 'Follow the map north — find Polyphemus',
       map: { from: [0.13, 0.72], to: [0.44, 0.48] } },
+
     { id: 'legion', island: 'legion', name: 'The Shore of the Armoured Legion',
-      goon: 'legionary', goons: 15, boss: 'warlord',
-      landfall: 'Someone has drilled soldiers on this beach for years.',
+      goon: 'legionary', goons: 15, boss: 'warlord', bossName: 'The Great Warlord',
       biome: 'arid', vo: 'vo_stage2',
+      landfall: 'Someone has drilled soldiers on this beach for years.',
+      clearTask: 'Cut down the armoured soldiers',
+      bossTask: 'The redoubt to the north — the Warlord holds it',
       brief: 'Beyond the strait, a shore where someone has drilled soldiers for years and never\n'
            + 'told them the war had ended.\n\n'
            + 'They form up on the sand as the keel touches it.',
-      clearTask: 'Cut down the armoured soldiers',
-      bossTask: 'The redoubt to the north — the Warlord holds it',
       map: { from: [0.44, 0.48], to: [0.78, 0.29] } },
+
+    { id: 'laestry', island: 'volcanic', name: 'The Harbour of the Laestrygonians',
+      goon: 'cannibal', goons: 15, boss: 'antiphates', bossName: 'Antiphates',
+      biome: 'volcanic', vo: 'vo_stage3',
+      landfall: 'A harbour of black glass, and every cliff is watching.',
+      clearTask: 'Break the giants on the black shore',
+      bossTask: 'Antiphates comes down from the cliffs',
+      brief: 'A harbour ringed by cliffs of black glass, so narrow the ships must go in single\n'
+           + 'file. It is a perfect anchorage, which is what makes it a trap.\n\n'
+           + 'The giants do not come down to trade. They come down with rocks, and they are\n'
+           + 'not hunting for sport.',
+      map: { from: [0.78, 0.29], to: [0.62, 0.16] } },
+
+    { id: 'aeolus', island: 'volcanic', name: 'The Citadel of Aeolus',
+      goon: 'cannibal', goons: 15, boss: 'warlord', bossName: 'Aeolus, Keeper of Winds',
+      biome: 'arid', vo: null,
+      landfall: 'The wind here has a keeper, and he is not glad to see you.',
+      clearTask: 'Scatter the wind-servants',
+      bossTask: 'Aeolus holds the citadel — break his barrier',
+      brief: 'A floating citadel of bronze on a wind-scoured rock, where the gales are kept in\n'
+           + 'a bag and handed out as favours.\n\n'
+           + 'The favour has been withdrawn.',
+      map: { from: [0.62, 0.16], to: [0.40, 0.20] } },
+
+    { id: 'circe', island: 'volcanic', name: 'Aeaea, the Isle of Circe',
+      goon: 'cannibal', goons: 15, boss: 'cyclops', bossName: 'Circe the Sorceress',
+      biome: 'mystic', vo: null,
+      landfall: 'The smoke from that hall smells of herbs you do not know.',
+      clearTask: 'Put down the transformed',
+      bossTask: 'Circe holds the hall — strike the caster',
+      brief: 'A purple wood, and in the middle of it a hall with a woman singing, and animals\n'
+           + 'at the door that watch you with faces that are almost right.\n\n'
+           + 'Half the crew go in. None of them come out on two legs.',
+      map: { from: [0.40, 0.20], to: [0.22, 0.34] } },
+
+    { id: 'erebus', island: 'volcanic', name: 'The Gate of Erebus',
+      goon: 'legionary', goons: 15, boss: 'warlord', bossName: 'The Prophet Shade',
+      biome: 'nether', vo: null,
+      landfall: 'The dead are here, and they have been waiting to be asked.',
+      clearTask: 'Hold off the shades',
+      bossTask: 'The prophet will speak — strike the soul core',
+      brief: 'Past the edge of the world, where the rivers of the dead meet, you dig the pit\n'
+           + 'and pour the offering and wait.\n\n'
+           + 'They come up out of the dark in their thousands, and not all of them want to talk.',
+      map: { from: [0.22, 0.34], to: [0.30, 0.55] } },
+
+    { id: 'sirens', island: 'legion', name: 'The Rocks of the Sirens',
+      goon: 'legionary', goons: 15, boss: 'cyclops', bossName: 'The Siren Queen',
+      biome: 'reef', vo: null,
+      landfall: 'Wax in every ear but yours. That was the bargain.',
+      clearTask: 'Cut down the taken sailors',
+      bossTask: 'The Queen sings from the reef — silence her',
+      brief: 'Tie me to the mast, you said, and do not untie me whatever I tell you.\n\n'
+           + 'They are singing. It is the most reasonable thing you have ever heard.',
+      map: { from: [0.30, 0.55], to: [0.48, 0.68] } },
+
+    { id: 'scylla', island: 'volcanic', name: 'The Strait of Scylla',
+      goon: 'cannibal', goons: 15, boss: 'antiphates', bossName: 'Scylla',
+      biome: 'storm', vo: null,
+      landfall: 'Six will die here. You chose this side of the strait.',
+      clearTask: 'Beat back the spawn',
+      bossTask: 'Scylla leans out of the cliff — take her apart',
+      brief: 'On one side a whirlpool that swallows ships whole. On the other, a cave with six\n'
+           + 'necks in it.\n\n'
+           + 'You steer toward the cave, because six is fewer than everyone.',
+      map: { from: [0.48, 0.68], to: [0.66, 0.74] } },
+
+    { id: 'thrinacia', island: 'legion', name: 'Thrinacia, the Sun God\u2019s Isle',
+      goon: 'legionary', goons: 15, boss: 'warlord', bossName: 'The Sacred Bull',
+      biome: 'golden', vo: null,
+      landfall: 'Do not touch the cattle. That was the only rule.',
+      clearTask: 'Drive off the guardians',
+      bossTask: 'The sacred bull charges — take the underbelly',
+      brief: 'Golden dunes, and cattle on them that belong to the sun.\n\n'
+           + 'The crew are starving, and you have told them, and they have heard you, and you\n'
+           + 'have seen the way they are looking at the herd.',
+      map: { from: [0.66, 0.74], to: [0.82, 0.60] } },
+
+    { id: 'ithaca', island: 'ithaca', name: 'Ithaca — the Hall',
+      goon: 'suitor', goons: 15, boss: 'antinous', bossName: 'Antinous',
+      biome: 'marble', vo: 'vo_ithaca',
+      landfall: 'Twenty years. The hall is full of men eating your food.',
+      clearTask: 'Clear the hall of suitors',
+      bossTask: 'Antinous cannot be touched — thread the twelve axes',
+      brief: 'Twenty years, and the hall is full of men eating your cattle and courting your\n'
+           + 'wife and laughing at the beggar in the doorway.\n\n'
+           + 'She has set them a test: string the great bow, and send one arrow through the\n'
+           + 'helve-rings of twelve axes set in a row.\n\n'
+           + 'Not one of them can string it.\n\n'
+           + 'You have strung it every day for twenty years, in your head.',
+      map: { from: [0.82, 0.60], to: [0.93, 0.62] } },
   ],
+
   stage: -1, phase: 'landing',      // landing | clearing | boss | victory | sailing | execution
   goonsLeft: 0, spawnLeft: 0, spawnTimer: 0, layout: null,
 
@@ -2686,7 +3125,9 @@ const G = {
     if (A.ctx?.state === 'suspended') A.ctx.resume()
     A.startMusic()                       // no-op until the file has decoded; loadMusic starts it
     document.getElementById('veil').classList.add('gone')
-    if (!TOUCH.on) cv.requestPointerLock()
+    /* No pointer lock here — the briefing is about to open and immediately release it, and two
+       lock/unlock cycles in one frame is a rate-limit error Chrome throws and then leaves the
+       lock off entirely. The briefing takes it when it hands the game over. */
     this.startedAt = performance.now()
     this.say('NOSTOS — the homecoming')
     this.brief(0, () => { this.makeLandfall(0); if (!TOUCH.on) cv.requestPointerLock() })
@@ -2779,7 +3220,9 @@ const G = {
       this.say(`you take breath before it — vigour ${Math.round(before)} to ${Math.round(this.hp)}`)
     }
     const st = this.STAGES[this.stage]
-    this.boss = st.boss === 'warlord' ? new Warlord() : new Cyclops()
+    this.boss = { warlord: () => new Warlord(), antiphates: () => new Antiphates(),
+                  antinous: () => new Antinous(), cyclops: () => new Cyclops() }[st.boss]()
+    if (st.bossName) this.boss.title = st.bossName
     this.banner(st.bossTask)
     this.objective('Something much larger is waiting in the north.')
     this.say('the island goes quiet')
@@ -2878,6 +3321,9 @@ const G = {
   },
 
   enterVictory() {
+    /* At Ithaca there is no ship to walk back to. He IS back — that is the whole word the game
+       is named after. Every other island ends by putting to sea; this one ends. */
+    if (this.stage >= this.STAGES.length - 1) return this.finishVoyage()
     this.phase = 'victory'
     this.banner('Return to your ship — or pick the island over first')
     this.objective('The way home is south. Take what you want with you.')
@@ -2902,7 +3348,7 @@ const G = {
 
   finishVoyage() {
     this.won = true
-    this.finish('the sea is behind you, and Ithaca is not')
+    this.finish('twenty years, and the hall is quiet, and the bow is his again')
   },
 
   stat(k) {
@@ -3430,6 +3876,9 @@ function step(dt) {
       if (done) break
       const B = G.boss
       if (B?.alive) {
+        // the twelve axes are threaded by a shaft in flight, not hit — check before anything
+        // can stop it, because a shot that clips a helve must still register as a broken line
+        if (B.thread) B.thread(prev, a.pos)
         if (B.probe) {                                  // the Warlord: many surfaces, one probe
           const hit = B.probe(prev, a.pos)
           if (hit) { G.lastFate = 'warlord:' + hit.kind + (hit.plate ? ':' + hit.plate.spec.id : '')
@@ -3985,7 +4434,9 @@ function drawHud() {
     `draw    ${G.drawT.toFixed(2)}  ${'|'.repeat(Math.round(G.drawT * 14))}\n` +
     `quiver  ${G.quiver} / ${G.maxQuiver}${G.reloadT > 0 ? '  reloading' :
         G.quiver < G.maxQuiver ? '  [R] reload' : ''}     loosed ${G.shots}  hit ${G.hits}\n` +
-    `field   ${alive} standing` + (G.boss?.alive ? `    POLYPHEMUS  phase ${G.boss.phase}` : '') + '\n' +
+    `field   ${alive} standing` +
+      (G.boss?.alive ? `    ${(G.boss.title || 'BOSS').toUpperCase()}` +
+        (G.boss.shielded ? `  axes ${G.boss.threaded}/${AXE_COUNT}` : `  phase ${G.boss.phase}`) : '') + '\n' +
     `input   ${PAD.connected ? PAD.id.slice(0, 30) : 'keyboard + mouse'}\n` +
     `fps     ${G.fps}`
 }
@@ -4049,7 +4500,11 @@ window.__poc = window.__game = {
     boss: G.boss ? {
       hp: G.boss.hp, max: G.boss.maxHp, phase: G.boss.phase, alive: G.boss.alive,
       blind: G.boss.blind > 0, x: G.boss.pos.x, z: G.boss.pos.z,
-      kind: G.boss.plates ? 'warlord' : 'cyclops',
+      kind: G.boss.axes ? 'antinous' : G.boss.plates ? 'warlord' : 'cyclops',
+      title: G.boss.title || null,
+      ...(G.boss.axes ? { shielded: G.boss.shielded, threaded: G.boss.threaded,
+                          best: G.boss.best, axes: G.boss.axes.length,
+                          lit: G.boss.axes.filter(a => a.lit).length } : {}),
       ...(G.boss.plates ? {
         plates: Object.fromEntries(Object.entries(G.boss.plates)
           .map(([k, p]) => [k, { hp: Math.max(0, Math.round(p.hp)), gone: p.gone }])),
@@ -4198,6 +4653,18 @@ window.__poc = window.__game = {
                  G.bestEye = 0; G.bestBody = 0 },
   setHead(h) { G.setHead(h) },
   placeBoss(x, z) { if (G.boss) { G.boss.pos.x = x; G.boss.pos.z = z } },
+  /* Where to stand and what to aim at for the twelve-axe shot. The line is straight and level
+     by design, so this is the geometry the player is reading off the hall floor. */
+  axeLine: () => {
+    const B = G.boss
+    if (!B?.axes) return null
+    const first = B.axes[0], last = B.axes[B.axes.length - 1]
+    // aim at the FAR ring: the low-angle ballistic solution then arcs a few centimetres above
+    // the line in the middle and lands back on it, which threads every ring in between
+    return { stand: [0, first.z + 7], aim: [0, groundAt(0, last.z) + last.y, last.z],
+             ringY: groundAt(0, first.z) + first.y, from: first.z, to: last.z,
+             count: B.axes.length }
+  },
   setSeed(n) { G.seed = n >>> 0; G.rng = mulberry(G.seed) },
   hurtMe(n) { G.damagePlayer(n, G.pos) },
   taunts: () => ({ fired: G._tauntCount || 0, turn: A.tauntTurn, last: G._lastShout || null }),
